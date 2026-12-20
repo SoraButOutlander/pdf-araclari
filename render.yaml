@@ -20,7 +20,7 @@ services:
 
   # 2) Uygulamanın kendisi (statik site: hiç uyumaz, her zaman anında açılır)
   - type: web
-    name: pdf-araclari
+    name: hempdf
     runtime: static
     staticPublishPath: ./site
     buildCommand: ""
