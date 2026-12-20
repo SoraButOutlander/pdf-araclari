@@ -8,11 +8,15 @@ Uç noktalar:
   POST /geri-bildirim       -> anonim şikayet/öneri kaydı (Neon veritabanına)
   GET  /mesajlar            -> şikayet/önerileri listeler (yönetici şifresiyle)
   DELETE /mesajlar/{id}     -> bir mesajı siler (yönetici şifresiyle)
+  POST /bakim               -> bakım modunu açar/kapatır (yönetici şifresiyle)
+  POST /linkler             -> ana sayfadaki indirme linklerini değiştirir (yönetici şifresiyle)
 """
 
 import asyncio
 import hashlib
+import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -164,9 +168,95 @@ def isit() -> None:
     threading.Thread(target=_isit, daemon=True).start()
 
 
+# ---------------------------------------------------------------------------
+# Panelden yönetilen ayarlar: bakım modu ve ana sayfadaki indirme linkleri.
+# Veritabanında dururlar (sunucu uyuyup uyansa da unutulmaz), bellekten okunurlar.
+# ---------------------------------------------------------------------------
+# Panelden hiç değişiklik yapılmadıysa bunlar görünür (index.html'deki linklerle aynı).
+VARSAYILAN_LINKLER = [
+    {"ad": "📁 Proton İndirme Linki", "adres": "https://drive.proton.me/urls/45K2PTS230#OJ3q7NLgEtPY"},
+    {"ad": "📓 Notion İndirme Linki", "adres": "https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e"},
+]
+LINK_EN_FAZLA = 8
+_bakim = False
+_linkler: list[dict] | None = None  # None: veritabanından henüz okunamadı
+_ayar_kilidi = threading.Lock()
+_ayar_denendi = threading.Event()  # açılışta veritabanına en az bir kez bakıldı
+
+
+def _ayarlari_oku() -> None:
+    global _bakim, _linkler
+    with _ayar_kilidi:
+        if _linkler is not None:
+            return
+        with db_baglan() as b:
+            tablo_olustur(b)
+            ayar = dict(b.execute("SELECT anahtar, deger FROM ayarlar").fetchall())
+        _bakim = ayar.get("bakim") == "1"
+        _linkler = json.loads(ayar["linkler"]) if "linkler" in ayar else VARSAYILAN_LINKLER
+
+
+def _ayar_yaz(anahtar: str, deger: str) -> None:
+    with _ayar_kilidi, db_baglan() as b:
+        tablo_olustur(b)
+        b.execute(
+            "INSERT INTO ayarlar (anahtar, deger) VALUES (%s, %s)"
+            " ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+            (anahtar, deger),
+        )
+
+
+def _bakim_yaz(acik: bool) -> None:
+    global _bakim
+    _ayarlari_oku()  # açılışta okunamadıysa önce oku ki sonradan üstüne yazılmasın
+    _ayar_yaz("bakim", "1" if acik else "0")
+    _bakim = acik
+
+
+def _linkleri_yaz(linkler: list[dict]) -> None:
+    global _linkler
+    _ayarlari_oku()
+    _ayar_yaz("linkler", json.dumps(linkler, ensure_ascii=False))
+    _linkler = linkler
+
+
+@app.on_event("startup")
+def ayarlari_yukle() -> None:
+    if not DATABASE_URL:
+        _ayar_denendi.set()
+        return
+
+    def _yukle() -> None:
+        while True:
+            try:
+                _ayarlari_oku()
+                return
+            except Exception as e:  # veritabanı yoksa da dönüştürme çalışmaya devam etsin
+                print("Ayarlar okunamadı, tekrar denenecek:", e, flush=True)
+            finally:
+                _ayar_denendi.set()
+            time.sleep(60)
+    threading.Thread(target=_yukle, daemon=True).start()
+
+
+async def bakim_kontrol(kullanici: str | None, sifre: str | None) -> None:
+    """Bakım sırasında sadece yönetici dosya dönüştürebilir (yenilikleri denemek için)."""
+    if not _bakim:
+        return
+    if kullanici and sifre:
+        await asyncio.to_thread(yonetici_kontrol, kullanici, sifre)
+        return
+    raise HTTPException(423, "Sitede şu an bakım var. Biraz sonra tekrar deneyin.")
+
+
 @app.get("/saglik")
-def saglik() -> dict:
-    return {"ok": True, "kod_gerekli": bool(ACCESS_CODE), "max_mb": MAX_MB}
+async def saglik() -> dict:
+    if not _ayar_denendi.is_set():  # sunucu yeni uyandı; ayarları en fazla 4 sn bekle
+        await asyncio.to_thread(_ayar_denendi.wait, 4)
+    return {
+        "ok": True, "kod_gerekli": bool(ACCESS_CODE), "max_mb": MAX_MB,
+        "bakim": _bakim, "linkler": _linkler,
+    }
 
 
 @app.post("/office-pdf")
@@ -174,7 +264,10 @@ async def office_pdf(
     arka: BackgroundTasks,
     dosya: UploadFile = File(...),
     x_erisim_kodu: str | None = Header(None),
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
 ):
+    await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
     kod_kontrol(x_erisim_kodu)
     k = yeni_klasor()
     arka.add_task(temizle, k)
@@ -194,7 +287,10 @@ async def sikistir(
     dosya: UploadFile = File(...),
     seviye: str = Form("orta"),
     x_erisim_kodu: str | None = Header(None),
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
 ):
+    await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
     kod_kontrol(x_erisim_kodu)
     ayar = LEVELS.get(seviye, "/ebook")
     k = yeni_klasor()
@@ -228,7 +324,10 @@ async def pdf_resim(
     arka: BackgroundTasks,
     dosya: UploadFile = File(...),
     x_erisim_kodu: str | None = Header(None),
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
 ):
+    await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
     kod_kontrol(x_erisim_kodu)
     k = yeni_klasor()
     arka.add_task(temizle, k)
@@ -276,12 +375,12 @@ class GeriBildirim(BaseModel):
 
 def db_baglan():
     if not DATABASE_URL:
-        raise HTTPException(503, "Şikayet/öneri kutusu henüz kurulmamış.")
+        raise HTTPException(503, "Veritabanı henüz kurulmamış.")
     try:
         return psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=20)
     except psycopg.Error as e:
         print("Veritabanı bağlantı hatası:", e, flush=True)
-        raise HTTPException(503, "Şu an mesaj kaydedilemiyor, biraz sonra tekrar deneyin.")
+        raise HTTPException(503, "Şu an kaydedilemiyor, biraz sonra tekrar deneyin.")
 
 
 def tablo_olustur(baglanti) -> None:
@@ -294,6 +393,7 @@ def tablo_olustur(baglanti) -> None:
             " mesaj TEXT NOT NULL,"
             " tarih TIMESTAMPTZ NOT NULL DEFAULT now())"
         )
+        baglanti.execute("CREATE TABLE IF NOT EXISTS ayarlar (anahtar TEXT PRIMARY KEY, deger TEXT NOT NULL)")
         _tablo_hazir = True
 
 
@@ -394,6 +494,52 @@ async def mesajlar(
 ):
     await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
     return await asyncio.to_thread(_listele)
+
+
+class BakimAyari(BaseModel):
+    acik: bool
+
+
+@app.post("/bakim")
+async def bakim_ayarla(
+    veri: BakimAyari,
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
+    await asyncio.to_thread(_bakim_yaz, veri.acik)
+    return {"bakim": _bakim}
+
+
+class Link(BaseModel):
+    ad: str
+    adres: str
+
+
+class LinkListesi(BaseModel):
+    linkler: list[Link]
+
+
+@app.post("/linkler")
+async def linkleri_ayarla(
+    veri: LinkListesi,
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
+    if len(veri.linkler) > LINK_EN_FAZLA:
+        raise HTTPException(400, f"En fazla {LINK_EN_FAZLA} link eklenebilir.")
+    temiz = []
+    for link in veri.linkler:
+        ad, adres = link.ad.strip(), link.adres.strip()
+        if not 1 <= len(ad) <= 40:
+            raise HTTPException(400, "Link adı 1-40 karakter olmalı.")
+        # Sadece web adresi: "javascript:" gibi tehlikeli adresler siteye konamasın
+        if not re.fullmatch(r"https?://[^\s/]+\.\S+", adres, re.IGNORECASE) or len(adres) > 1000:
+            raise HTTPException(400, f"Adres geçersiz: {ad}")
+        temiz.append({"ad": ad, "adres": adres})
+    await asyncio.to_thread(_linkleri_yaz, temiz)
+    return {"linkler": _linkler}
 
 
 @app.delete("/mesajlar/{mesaj_id}")
