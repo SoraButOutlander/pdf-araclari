@@ -6,37 +6,42 @@ const $ = (s) => document.querySelector(s);
 const ARACLAR = {
   office: {
     baslik: "Word / PowerPoint / Excel → PDF",
-    aciklama: "docx, doc, pptx, ppt, xlsx, xls, odt, rtf, txt dosyalarını PDF'e çevirir.",
+    aciklama: "Word, PowerPoint, Excel, odt, rtf ve txt dosyalarını PDF'e çevirir. Birden fazla dosya seçebilirsiniz.",
     kabul: ".doc,.docx,.odt,.rtf,.txt,.ppt,.pptx,.pps,.ppsx,.odp,.xls,.xlsx,.ods,.csv",
-    coklu: false, sunucu: true, buton: "PDF'e çevir",
+    coklu: true, sunucu: true, buton: "PDF'e çevir", yol: "/office-pdf", ek: ".pdf", fiil: "PDF'e çevriliyor",
   },
   sikistir: {
     baslik: "PDF Sıkıştır",
-    aciklama: "PDF'in boyutunu küçültür. Özellikle resimli/taranmış dosyalarda çok işe yarar.",
-    kabul: ".pdf,application/pdf", coklu: false, sunucu: true, buton: "Sıkıştır", seviye: true,
+    aciklama: "PDF'lerin boyutunu küçültür. Özellikle resimli/taranmış dosyalarda çok işe yarar. Birden fazla dosya seçebilirsiniz.",
+    kabul: ".pdf,application/pdf", coklu: true, sunucu: true, buton: "Sıkıştır", seviye: true,
+    yol: "/sikistir", ek: "-kucuk.pdf", fiil: "Sıkıştırılıyor",
   },
   birlestir: {
     baslik: "PDF Birleştir",
     aciklama: "En az 2 PDF seçin. Sırayı oklarla değiştirebilirsiniz. İşlem telefonunuzda yapılır.",
-    kabul: ".pdf,application/pdf", coklu: true, sunucu: false, buton: "Birleştir", enAz: 2,
+    kabul: ".pdf,application/pdf", coklu: true, sirali: true, sunucu: false, buton: "Birleştir", enAz: 2,
   },
   "resim-pdf": {
     baslik: "Resim → PDF",
     aciklama: "Fotoğrafları (JPG, PNG, HEIC…) her biri bir sayfa olacak şekilde A4 PDF yapar. İşlem telefonunuzda yapılır.",
-    kabul: "image/*", coklu: true, sunucu: false, buton: "PDF oluştur",
+    kabul: "image/*", coklu: true, sirali: true, sunucu: false, buton: "PDF oluştur",
   },
   "pdf-resim": {
     baslik: "PDF → Resim",
-    aciklama: "Her sayfayı JPG resme çevirir ve hepsini tek ZIP dosyası olarak verir.",
-    kabul: ".pdf,application/pdf", coklu: false, sunucu: true, buton: "Resimlere çevir",
+    aciklama: "Her sayfayı JPG resme çevirir ve hepsini tek ZIP dosyası olarak verir. Birden fazla PDF seçebilirsiniz.",
+    kabul: ".pdf,application/pdf", coklu: true, sunucu: true, buton: "Resimlere çevir",
+    yol: "/pdf-resim", ek: "-sayfalar.zip", fiil: "Resme çevriliyor",
   },
 };
 
 let aktif = null;       // seçili aracın anahtarı
 let dosyalar = [];      // seçilen dosyalar
 let sonucUrl = null;    // indirme bağlantısı
-let sonucDosya = null;  // paylaşım için File
+let sonucDosyalar = []; // paylaşım için File listesi
 let calisiyor = false;
+let kosu = 0;           // her işin numarası; sayfadan çıkılınca artar, eski iş ekrana yazamaz
+// Sunucuda işlenen her dosyanın durumu: File -> { durum, blob, ad, url, eski, hata }
+const isler = new Map();
 
 // ---------- Yardımcılar ----------
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -89,6 +94,11 @@ function sunucuyuUyandir() {
         const bilgi = await ping(ilk ? 6000 : 30000);
         sunucuBilgi = bilgi; sonGorulme = Date.now();
         durumYaz("hazir", "Sunucu hazır");
+        bakimUygula(!!bilgi.bakim);
+        if (Array.isArray(bilgi.linkler)) {
+          localStorage.setItem("linkler", JSON.stringify(bilgi.linkler));
+          linkleriCiz(bilgi.linkler);
+        }
         return bilgi;
       } catch (e) {
         if (ilk) durumYaz("uyaniyor", "Sunucu uyanıyor (~1 dk)"); //  : "1" ile "dk" ayrı satıra düşmesin
@@ -100,6 +110,43 @@ function sunucuyuUyandir() {
     throw new Error("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.");
   })().finally(() => { uyandirmaSozu = null; });
   return uyandirmaSozu;
+}
+
+// ---------- İndirme linkleri (panelden düzenlenir) ----------
+function linkleriCiz(linkler) {
+  $("#linkler").replaceChildren(...linkler.filter((l) => /^https?:\/\//i.test(l.adres)).map((l) => {
+    const a = document.createElement("a");
+    a.className = "balon"; a.href = l.adres; a.textContent = l.ad;
+    a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }));
+}
+
+// ---------- Bakım modu ----------
+// Yönetici panelden açar. Panelden giriş yapmış sekmede site açık kalır ki yenilikler denenebilsin;
+// o sekmenin gerçekten yönetici olduğunu dönüştürme sırasında sunucu ayrıca kontrol eder.
+function yoneticiBasliklari() {
+  const k = sessionStorage.getItem("yoneticiKullanici"), s = sessionStorage.getItem("yoneticiSifre");
+  return k && s ? { "X-Yonetici-Kullanici": encodeURIComponent(k), "X-Yonetici-Sifre": encodeURIComponent(s) } : null;
+}
+
+function bakimUygula(acik) {
+  // Son durum hatırlanır: sunucu uyurken gelen kişi de bakım ekranını hemen görsün
+  if (acik) localStorage.setItem("bakim", "1"); else localStorage.removeItem("bakim");
+  const yonetici = !!yoneticiBasliklari();
+  $("#bakim-seridi").hidden = !(acik && yonetici);
+  // Dönüştürme sürerken ekranı kapatma; biten dosyalar indirilebilsin
+  if (acik && calisiyor) return;
+  document.body.classList.toggle("bakimda", acik && !yonetici);
+  if (acik && sunucuBilgi) durumYaz("bilinmiyor", "Bakımda");
+}
+
+async function bakimYenile() {
+  const btn = $("#bakim-yenile");
+  btn.disabled = true; btn.textContent = "Kontrol ediliyor…";
+  sonGorulme = 0;
+  try { await sunucuyuUyandir(); } catch (e) { /* durum yazısı hatayı gösterir */ }
+  btn.disabled = false; btn.textContent = "Tekrar dene";
 }
 
 function erisimKodu(sor) {
@@ -124,20 +171,28 @@ async function sunucuyaGonder(yol, dosya, ekAlanlar, yedekAd) {
   if (sunucuBilgi && dosya.size > sunucuBilgi.max_mb * 1024 * 1024) {
     throw new Error(`Dosya ${sunucuBilgi.max_mb} MB'tan büyük olamaz.`);
   }
+  let kodHatali = false;
   for (let deneme = 0; deneme < 3; deneme++) {
     const form = new FormData();
     form.append("dosya", dosya, dosya.name);
     Object.entries(ekAlanlar || {}).forEach(([k, v]) => form.append(k, v));
     let yanit;
     try {
-      yanit = await fetch(API + yol, { method: "POST", body: form, headers: { "X-Erisim-Kodu": erisimKodu(deneme > 0 && sonHata401) } });
+      yanit = await fetch(API + yol, { method: "POST", body: form, headers: {
+        "X-Erisim-Kodu": erisimKodu(kodHatali), ...(sunucuBilgi && sunucuBilgi.bakim ? yoneticiBasliklari() : null),
+      } });
     } catch (e) {
       // Bağlantı koptu: sunucu tam o anda uyumuş olabilir; uyandırıp bir kez daha dene.
       sunucuBilgi = null;
       await sunucuyuUyandir();
       continue;
     }
-    sonHata401 = yanit.status === 401;
+    if (yanit.status === 423) { // biz buradayken bakım başlamış
+      if (sunucuBilgi) sunucuBilgi.bakim = true;
+      bakimUygula(true);
+      throw new Error("Sitede şu an bakım var. Biraz sonra tekrar deneyin.");
+    }
+    kodHatali = yanit.status === 401;
     if (yanit.status === 401) { localStorage.removeItem("erisimKodu"); continue; }
     if (yanit.status === 502 || yanit.status === 503) { sunucuBilgi = null; await bekle(3000); await sunucuyuUyandir(); continue; }
     if (!yanit.ok) {
@@ -148,9 +203,75 @@ async function sunucuyaGonder(yol, dosya, ekAlanlar, yedekAd) {
     sonGorulme = Date.now();
     return { blob: await yanit.blob(), ad: dosyaAdiBul(yanit, yedekAd), yanit };
   }
-  throw new Error(sonHata401 ? "Erişim kodu hatalı." : "Sunucu yanıt vermedi. Biraz sonra tekrar deneyin.");
+  const hata = new Error(kodHatali ? "Erişim kodu hatalı." : "Sunucu yanıt vermedi. Biraz sonra tekrar deneyin.");
+  hata.kodHatali = kodHatali;
+  throw hata;
 }
-let sonHata401 = false;
+
+// ---------- ZIP (birden çok sonucu tek dosyada indirmek için; sıkıştırmasız) ----------
+const CRC_TABLO = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n;
+});
+function crc32(bayt) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bayt.length; i++) c = CRC_TABLO[(c ^ bayt[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+// Aynı adlı dosyalar birbirinin üstüne yazılmasın: "odev.pdf", "odev (2).pdf"
+function benzersizAd(ad, kullanilan) {
+  const m = ad.match(/^(.*?)(\.[^.]+)?$/);
+  let yeni = ad;
+  for (let n = 2; kullanilan.has(yeni.toLowerCase()); n++) yeni = `${m[1]} (${n})${m[2] || ""}`;
+  kullanilan.add(yeni.toLowerCase());
+  return yeni;
+}
+
+async function zipYap(girdiler) {
+  const parcalar = [], dizin = [], kullanilan = new Set();
+  const z = new Date();
+  const saat = (z.getHours() << 11) | (z.getMinutes() << 5) | (z.getSeconds() >> 1);
+  const gun = ((z.getFullYear() - 1980) << 9) | ((z.getMonth() + 1) << 5) | z.getDate();
+  let konum = 0, dizinBoyu = 0;
+  for (const g of girdiler) {
+    const ad = new TextEncoder().encode(benzersizAd(g.ad, kullanilan));
+    const crc = crc32(new Uint8Array(await g.blob.arrayBuffer()));
+    const ortak = new DataView(new ArrayBuffer(26)); // yerel ve dizin başlığının ortak alanları
+    [20, 0x0800, 0, saat, gun].forEach((v, i) => ortak.setUint16(i * 2, v, true)); // 0x0800: ad UTF-8
+    ortak.setUint32(10, crc, true); ortak.setUint32(14, g.blob.size, true); ortak.setUint32(18, g.blob.size, true);
+    ortak.setUint16(22, ad.length, true);
+    parcalar.push(new Uint8Array([0x50, 0x4b, 3, 4]), ortak.buffer, ad, g.blob);
+    const son = new DataView(new ArrayBuffer(14)); // açıklama, disk, nitelikler (hepsi 0) + konum
+    son.setUint32(10, konum, true);
+    dizin.push(new Uint8Array([0x50, 0x4b, 1, 2, 20, 0]), ortak.buffer, son.buffer.slice(0), ad);
+    dizinBoyu += 46 + ad.length;
+    konum += 30 + ad.length + g.blob.size;
+  }
+  const bitis = new DataView(new ArrayBuffer(22));
+  bitis.setUint32(0, 0x06054b50, true);
+  bitis.setUint16(8, girdiler.length, true); bitis.setUint16(10, girdiler.length, true);
+  bitis.setUint32(12, dizinBoyu, true); bitis.setUint32(16, konum, true);
+  return new Blob([...parcalar, ...dizin, bitis.buffer], { type: "application/zip" });
+}
+
+// Sunucunun verdiği (sıkıştırmasız) sayfa ZIP'ini açar; böylece "ZIP içinde ZIP" olmaz.
+async function zipAc(blob) {
+  const d = new DataView(await blob.arrayBuffer());
+  let b = d.byteLength - 22;
+  while (b >= 0 && d.getUint32(b, true) !== 0x06054b50) b--;
+  if (b < 0) throw new Error("ZIP okunamadı.");
+  const adet = d.getUint16(b + 10, true), cikan = [];
+  let i = d.getUint32(b + 16, true);
+  for (let n = 0; n < adet; n++) {
+    const boy = d.getUint32(i + 20, true), adBoy = d.getUint16(i + 28, true), yer = d.getUint32(i + 42, true);
+    const ad = new TextDecoder().decode(new Uint8Array(d.buffer, i + 46, adBoy));
+    const bas = yer + 30 + d.getUint16(yer + 26, true) + d.getUint16(yer + 28, true);
+    cikan.push({ ad, blob: blob.slice(bas, bas + boy, "image/jpeg") });
+    i += 46 + adBoy + d.getUint16(i + 30, true) + d.getUint16(i + 32, true);
+  }
+  return cikan;
+}
 
 // ---------- Tarayıcıda yapılan işlemler (pdf-lib) ----------
 async function pdfleriBirlestir(liste) {
@@ -189,12 +310,12 @@ async function resmiJpegYap(dosya) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-async function resimlerdenPdf(liste) {
+async function resimlerdenPdf(liste, benim) {
   const { PDFDocument } = window.PDFLib;
   const pdf = await PDFDocument.create();
   const A4 = [595.28, 841.89], kenar = 24;
   for (let i = 0; i < liste.length; i++) {
-    ilerlemeYaz(`Resim hazırlanıyor (${i + 1}/${liste.length})…`);
+    if (benim === kosu) ilerlemeYaz(`Resim hazırlanıyor (${i + 1}/${liste.length})…`);
     const { bayt, g, y } = await resmiJpegYap(liste[i]);
     const resim = await pdf.embedJpg(bayt);
     const [sg, sy] = g > y ? [A4[1], A4[0]] : A4; // yatay resim → yatay sayfa
@@ -206,10 +327,15 @@ async function resimlerdenPdf(liste) {
 }
 
 // ---------- Arayüz ----------
+// Sayfadan çıkılınca süren iş bırakılır: sıradaki dosyalar gönderilmez, sonucu ekrana yazılmaz.
+function isiBirak() { kosu++; calisiyor = false; $("#dosya-girdi").disabled = false; }
+
 function aracAc(anahtar, gecmiseEkle = true) {
+  isiBirak();
   aktif = anahtar;
   const a = ARACLAR[anahtar];
   dosyalar = [];
+  isleriSil();
   sonucuTemizle();
   $("#arac-baslik").textContent = a.baslik;
   // Araç sayfası, ana sayfadaki kartın rengini ve simgesini alsın
@@ -234,6 +360,7 @@ function aracAc(anahtar, gecmiseEkle = true) {
 }
 
 function anaSayfayaDon() {
+  isiBirak();
   aktif = null;
   $("#arac-sayfasi").hidden = true;
   $("#oneri-sayfasi").hidden = true;
@@ -242,6 +369,7 @@ function anaSayfayaDon() {
 
 // ---------- Geri bildirim (öneri / şikayet) ----------
 function oneriAc(gecmiseEkle = true) {
+  isiBirak();
   aktif = null;
   $("#ana-sayfa").hidden = true;
   $("#arac-sayfasi").hidden = true;
@@ -302,10 +430,26 @@ async function oneriGonder(e) {
 function dosyaEkle(yeni) {
   const a = ARACLAR[aktif];
   const liste = Array.from(yeni);
-  if (!liste.length) return;
+  if (!liste.length || calisiyor || !a) return;
   dosyalar = a.coklu ? dosyalar.concat(liste) : [liste[0]];
   sonucuTemizle();
   listeCiz();
+}
+
+function bittiMi(f) { const s = isler.get(f); return !!s && s.durum === "tamam"; }
+
+function isiSil(f) {
+  const s = isler.get(f);
+  if (s && s.url) URL.revokeObjectURL(s.url);
+  isler.delete(f);
+}
+function isleriSil() { [...isler.keys()].forEach(isiSil); }
+
+function dosyaKaldir(i) {
+  isiSil(dosyalar[i]);
+  dosyalar.splice(i, 1);
+  sonucuTemizle(); listeCiz();
+  if (ARACLAR[aktif].sunucu && dosyalar.some(bittiMi)) ozetGoster(kosu);
 }
 
 function listeCiz() {
@@ -317,14 +461,39 @@ function listeCiz() {
     const ad = document.createElement("span"); ad.className = "ad"; ad.textContent = f.name;
     const bo = document.createElement("span"); bo.className = "boyut"; bo.textContent = boyutYaz(f.size);
     li.append(ad, bo);
-    if (a.coklu && dosyalar.length > 1) {
+    const s = isler.get(f);
+    if (s) {
+      li.dataset.durum = s.durum;
+      if (s.durum === "tamam") {
+        if (aktif === "sikistir") bo.textContent = kuculmeYaz(s);
+        if (dosyalar.length > 1) {
+          const l = document.createElement("a");
+          l.className = "satir-indir"; l.href = s.url; l.download = s.ad; l.textContent = "İndir";
+          l.setAttribute("aria-label", s.ad + " dosyasını indir");
+          li.append(l);
+        }
+      } else if (s.durum === "hata") {
+        const h = document.createElement("span"); h.className = "satir-hata"; h.textContent = s.hata;
+        li.append(h);
+      } else {
+        bo.textContent = s.durum === "isleniyor" ? a.fiil + "…" : "Sırada";
+      }
+    }
+    if (a.sirali && dosyalar.length > 1) {
       li.append(kucukButon("↑", "Yukarı taşı", i === 0, () => tasi(i, -1)));
       li.append(kucukButon("↓", "Aşağı taşı", i === dosyalar.length - 1, () => tasi(i, 1)));
     }
-    li.append(kucukButon("✕", "Kaldır", false, () => { dosyalar.splice(i, 1); sonucuTemizle(); listeCiz(); }));
+    if (!calisiyor) li.append(kucukButon("✕", "Kaldır", false, () => dosyaKaldir(i)));
     ul.append(li);
   });
-  $("#baslat").disabled = calisiyor || dosyalar.length < (a.enAz || 1);
+  const kalan = dosyalar.filter((f) => !bittiMi(f)).length;
+  $("#baslat").disabled = calisiyor || dosyalar.length < (a.enAz || 1) || !kalan;
+  $("#baslat").textContent = a.sunucu && kalan > 1 ? `${a.buton} (${kalan} dosya)` : a.buton;
+}
+
+function kuculmeYaz(s) {
+  const yuzde = Math.round((1 - s.blob.size / s.eski) * 100);
+  return yuzde > 0 ? `${boyutYaz(s.eski)} → ${boyutYaz(s.blob.size)} (%${yuzde} küçüldü)` : `${boyutYaz(s.eski)}, zaten küçük`;
 }
 
 function kucukButon(metin, etiket, pasif, fn) {
@@ -344,18 +513,20 @@ function ilerlemeYaz(metin) { goster($("#ilerleme"), metin); }
 
 function sonucuTemizle() {
   if (sonucUrl) URL.revokeObjectURL(sonucUrl);
-  sonucUrl = null; sonucDosya = null;
+  sonucUrl = null; sonucDosyalar = [];
   gizle($("#sonuc"), $("#hata"), $("#ilerleme"));
 }
 
-function sonucGoster(blob, ad, aciklama) {
+// paylasilacak: ZIP yerine dosyaların kendisi paylaşılsın diye (WhatsApp'ta tek tek açılabilsinler)
+function sonucGoster(blob, ad, aciklama, paylasilacak) {
   sonucUrl = URL.createObjectURL(blob);
-  sonucDosya = new File([blob], ad, { type: blob.type });
+  sonucDosyalar = (paylasilacak || [{ blob, ad }]).map((p) => new File([p.blob], p.ad, { type: p.blob.type }));
   const indir = $("#indir");
   indir.href = sonucUrl;
   indir.download = ad;
+  indir.textContent = paylasilacak ? "Hepsini indir (ZIP)" : "İndir";
   $("#sonuc-yazi").textContent = aciklama || `Hazır: ${ad} (${boyutYaz(blob.size)})`;
-  const paylasilabilir = navigator.canShare && navigator.canShare({ files: [sonucDosya] });
+  const paylasilabilir = navigator.canShare && navigator.canShare({ files: sonucDosyalar });
   $("#paylas").hidden = !paylasilabilir;
   goster($("#sonuc"));
 }
@@ -370,55 +541,105 @@ document.querySelectorAll(".arac").forEach((kart) => {
   });
 });
 
+// Seçilen dosyaları sunucuda işler. Biten her dosya hemen indirilebilir; biri hata verirse diğerleri sürer.
+async function topluIsle(a, benim) {
+  const sira = dosyalar.filter((f) => !bittiMi(f));
+  const ekAlanlar = a.seviye ? { seviye: document.querySelector('input[name="seviye"]:checked').value } : {};
+  sira.forEach((f) => isler.set(f, { durum: "bekliyor" }));
+  listeCiz();
+  ilerlemeYaz(sunucuBilgi ? "Yükleniyor…" : "Sunucu uyandırılıyor, bu ilk seferde 1 dakika kadar sürebilir…");
+  try { await sunucuyuUyandir(); }
+  catch (e) { if (benim === kosu) sira.forEach(isiSil); throw e; }
+
+  let biten = 0;
+  const yaz = () => ilerlemeYaz(sira.length > 1 ? `${biten}/${sira.length} dosya tamamlandı…` : `Yükleniyor… ${a.fiil}…`);
+  const isle = async (f) => {
+    isler.set(f, { durum: "isleniyor" });
+    listeCiz(); yaz();
+    let s, kodHatali = false;
+    try {
+      const r = await sunucuyaGonder(a.yol, f, ekAlanlar, f.name.replace(/\.[^.]+$/, "") + a.ek);
+      s = { durum: "tamam", blob: r.blob, ad: r.ad, eski: +r.yanit.headers.get("X-Eski-Boyut") || f.size };
+    } catch (e) {
+      s = { durum: "hata", hata: e.message || "Bir hata oluştu." };
+      kodHatali = !!e.kodHatali;
+    }
+    if (benim !== kosu) return;
+    if (s.blob) s.url = URL.createObjectURL(s.blob);
+    isler.set(f, s);
+    biten++;
+    listeCiz(); yaz();
+    if (kodHatali) { sira.length = 0; dosyalar.filter((d) => !bittiMi(d)).forEach(isiSil); throw new Error(s.hata); }
+  };
+
+  // İlk dosya tek başına gider (erişim kodu bir kez sorulsun). Sonra ikişer ikişer:
+  // sunucu birini çevirirken sıradaki yüklenmiş olur. Küçük sunucuyu boğmamak için daha fazlası yok.
+  const kuyruk = sira.slice();
+  await isle(kuyruk.shift());
+  const isci = async () => { while (kuyruk.length && benim === kosu) await isle(kuyruk.shift()); };
+  await Promise.all([isci(), isci()]);
+}
+
+async function ozetGoster(benim) {
+  const tamam = dosyalar.filter(bittiMi).map((f) => isler.get(f));
+  const hatali = dosyalar.filter((f) => isler.has(f) && isler.get(f).durum === "hata");
+  if (hatali.length) {
+    goster($("#hata"), dosyalar.length === 1 ? isler.get(hatali[0]).hata
+      : `${hatali.length} dosya dönüştürülemedi; nedeni listede yazıyor. Düğmeye tekrar basarsanız sadece onlar yeniden denenir.`);
+  }
+  if (!tamam.length) return;
+  if (tamam.length === 1) {
+    const s = tamam[0];
+    sonucGoster(s.blob, s.ad, aktif === "sikistir" ? kuculmeYaz(s)
+      : aktif === "pdf-resim" ? `Hazır: ${s.ad} (${boyutYaz(s.blob.size)}). ZIP'i açınca her sayfa ayrı JPG olarak çıkar.` : undefined);
+    return;
+  }
+  const girdiler = aktif === "pdf-resim" ? (await Promise.all(tamam.map((s) => zipAc(s.blob)))).flat() : tamam;
+  const zip = await zipYap(girdiler);
+  // ZIP hazırlanırken sayfa veya liste değiştiyse bu özet artık geçersiz
+  if (benim !== kosu || dosyalar.filter(bittiMi).length !== tamam.length) return;
+  if (sonucUrl) URL.revokeObjectURL(sonucUrl);
+  let metin = `${tamam.length} dosya hazır.`;
+  if (aktif === "sikistir") {
+    const eski = tamam.reduce((t, s) => t + s.eski, 0), yeni = tamam.reduce((t, s) => t + s.blob.size, 0);
+    metin += ` Toplam ${boyutYaz(eski)} → ${boyutYaz(yeni)}.`;
+  }
+  sonucGoster(zip, "hem-pdf.zip", metin + " Tek tek de indirebilirsiniz.", tamam);
+}
 
 async function baslat() {
   if (calisiyor || !aktif) return;
+  const benim = ++kosu;
   calisiyor = true;
+  $("#dosya-girdi").disabled = true;
   $("#baslat").disabled = true;
   sonucuTemizle();
   const a = ARACLAR[aktif];
   try {
     if (a.sunucu) {
-      ilerlemeYaz(sunucuBilgi ? "Yükleniyor ve dönüştürülüyor…" : "Sunucu uyandırılıyor, bu ilk seferde 1 dakika kadar sürebilir…");
-      const dosya = dosyalar[0];
-      const temelAd = dosya.name.replace(/\.[^.]+$/, "");
-      if (aktif === "office") {
-        await sunucuyuUyandir(); ilerlemeYaz("Yükleniyor ve PDF'e çevriliyor…");
-        const r = await sunucuyaGonder("/office-pdf", dosya, {}, temelAd + ".pdf");
-        sonucGoster(r.blob, r.ad);
-      } else if (aktif === "sikistir") {
-        const seviye = document.querySelector('input[name="seviye"]:checked').value;
-        await sunucuyuUyandir(); ilerlemeYaz("Yükleniyor ve sıkıştırılıyor…");
-        const r = await sunucuyaGonder("/sikistir", dosya, { seviye }, temelAd + "-kucuk.pdf");
-        const eski = +r.yanit.headers.get("X-Eski-Boyut") || dosya.size;
-        const yeni = r.blob.size;
-        const yuzde = Math.round((1 - yeni / eski) * 100);
-        const metin = yuzde > 0
-          ? `${boyutYaz(eski)} → ${boyutYaz(yeni)} (%${yuzde} küçüldü)`
-          : `Bu dosya zaten sıkıştırılmış; daha fazla küçültülemedi (${boyutYaz(eski)}).`;
-        sonucGoster(r.blob, r.ad, metin);
-      } else if (aktif === "pdf-resim") {
-        await sunucuyuUyandir(); ilerlemeYaz("Yükleniyor ve sayfalar resme çevriliyor…");
-        const r = await sunucuyaGonder("/pdf-resim", dosya, {}, temelAd + "-sayfalar.zip");
-        sonucGoster(r.blob, r.ad, `Hazır: ${r.ad} (${boyutYaz(r.blob.size)}). ZIP'i açınca her sayfa ayrı JPG olarak çıkar.`);
-      }
+      await topluIsle(a, benim);
+      if (benim === kosu) await ozetGoster(benim);
     } else {
       if (!window.PDFLib) throw new Error("Gerekli bileşen yüklenemedi. Sayfayı yenileyip tekrar deneyin.");
       if (aktif === "birlestir") {
         ilerlemeYaz("PDF'ler birleştiriliyor…");
         const blob = await pdfleriBirlestir(dosyalar);
-        sonucGoster(blob, "birlestirilmis.pdf");
+        if (benim === kosu) sonucGoster(blob, "birlestirilmis.pdf");
       } else if (aktif === "resim-pdf") {
-        const blob = await resimlerdenPdf(dosyalar);
-        sonucGoster(blob, "resimler.pdf", `Hazır: ${dosyalar.length} sayfalık PDF (${boyutYaz(blob.size)})`);
+        const blob = await resimlerdenPdf(dosyalar, benim);
+        if (benim === kosu) sonucGoster(blob, "resimler.pdf", `Hazır: ${dosyalar.length} sayfalık PDF (${boyutYaz(blob.size)})`);
       }
     }
   } catch (e) {
-    goster($("#hata"), e.message || "Bir hata oluştu.");
+    if (benim === kosu) goster($("#hata"), e.message || "Bir hata oluştu.");
   } finally {
-    gizle($("#ilerleme"));
-    calisiyor = false;
-    listeCiz();
+    if (benim === kosu) {
+      gizle($("#ilerleme"));
+      calisiyor = false;
+      $("#dosya-girdi").disabled = false;
+      listeCiz();
+      if (sunucuBilgi && sunucuBilgi.bakim && !sonucUrl) bakimUygula(true);
+    }
   }
 }
 
@@ -443,10 +664,20 @@ const birak = $("#birak");
 ["dragleave", "drop"].forEach((t) => birak.addEventListener(t, () => birak.classList.remove("uzerinde")));
 birak.addEventListener("drop", (e) => { e.preventDefault(); dosyaEkle(e.dataTransfer.files); });
 $("#baslat").addEventListener("click", baslat);
+// Sıkıştırma seviyesi değişince eski sonuçlar geçersiz: dosyalar yeni seviyeyle yeniden işlenebilsin
+$("#seviye").addEventListener("change", () => { if (!calisiyor) { isleriSil(); sonucuTemizle(); listeCiz(); } });
 $("#paylas").addEventListener("click", async () => {
-  try { await navigator.share({ files: [sonucDosya], title: sonucDosya.name }); }
+  try { await navigator.share({ files: sonucDosyalar, title: sonucDosyalar[0].name }); }
   catch (e) { /* kullanıcı paylaşımı iptal etti */ }
 });
+
+$("#bakim-yenile").addEventListener("click", bakimYenile);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && document.body.classList.contains("bakimda") && !uyandirmaSozu) bakimYenile();
+});
+if (localStorage.getItem("bakim")) bakimUygula(true);
+// Sunucu cevap verene kadar en son bilinen linkler görünsün
+try { const l = JSON.parse(localStorage.getItem("linkler")); if (Array.isArray(l)) linkleriCiz(l); } catch (e) { /* sayfadakiler kalır */ }
 
 // Sayfa açılır açılmaz sunucuyu uyandırmaya başla: kullanıcı dosya seçene kadar büyük ihtimalle hazır olur.
 if (API) sunucuyuUyandir().catch(() => {});

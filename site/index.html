@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HEM PDF Araçları</title>
-<meta name="description" content="Word, PowerPoint, Excel → PDF, PDF sıkıştırma, birleştirme, resim ↔ PDF">
+<!-- Link WhatsApp vb. yerlerde paylaşılınca çıkan önizleme. Site adresi değişirse buradaki adresler de değişmeli. -->
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:url" content="https://hempdf.onrender.com/">
+<meta property="og:title" content="HEM PDF Araçları">
+<meta property="og:image" content="https://hempdf.onrender.com/img/onizleme.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="600">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f4f6f8" id="tema-rengi">
 <script src="tema.js"></script>
@@ -18,14 +27,14 @@
 <style>
   :root {
     --bg: #f4f6f8; --kart: #ffffff; --yazi: #17202a; --soluk: #5b6672; --cizgi: #dfe4ea;
-    --vurgu: #0f766e; --vurgu-yazi: #ffffff; --vurgu-acik: #e6f4f2; --hata: #b42318; --hata-acik: #fdecea;
+    --vurgu: #6d28d9; --vurgu-yazi: #ffffff; --vurgu-acik: #f1ebfd; --hata: #b42318; --hata-acik: #fdecea;
     --golge: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
   }
   /* Koyu tema: html'e data-tema="koyu" konunca (sayfa başındaki betik sistem ayarına veya tuşa göre koyar) */
   :root[data-tema="koyu"] {
     color-scheme: dark;
     --bg: #0f1418; --kart: #182026; --yazi: #e8edf1; --soluk: #9aa6b2; --cizgi: #2a343c;
-    --vurgu: #2bb3a3; --vurgu-yazi: #06201d; --vurgu-acik: #12302d; --hata: #f97066; --hata-acik: #3a1a17;
+    --vurgu: #a78bfa; --vurgu-yazi: #1a1033; --vurgu-acik: #271f45; --hata: #f97066; --hata-acik: #3a1a17;
     --golge: none;
   }
   :root[data-tema="acik"] { color-scheme: light; }
@@ -88,6 +97,13 @@
   .liste li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 10px; font-size: .9rem; }
   .liste .ad { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .liste .boyut { color: var(--soluk); font-size: .8rem; }
+  .liste { grid-template-columns: minmax(0, 1fr); } /* uzun dosya adı satırı taşırmasın */
+  .liste li { flex-wrap: wrap; }
+  .liste .ad { flex: 1 1 90px; min-width: 0; }
+  .liste li[data-durum="tamam"] .ad::before { content: "✓ "; color: #12b76a; font-weight: 700; }
+  .liste li[data-durum="hata"] { border-color: var(--hata); }
+  .satir-indir { color: var(--r, var(--vurgu)); font-weight: 600; padding: 5px 6px; }
+  .satir-hata { order: 1; flex-basis: 100%; color: var(--hata); font-size: .82rem; }
   .kucuk-btn { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font: inherit; }
   .kucuk-btn:disabled { opacity: .3; cursor: default; }
 
@@ -163,8 +179,8 @@
   /* Üst başlık bandı: küçük ve sade */
   .bant {
     border-radius: 16px; padding: 10px 12px 10px 18px; margin-bottom: 16px;
-    background: linear-gradient(135deg, #0f766e, #115e59); color: #fff;
-    box-shadow: 0 6px 18px -12px rgba(15, 118, 110, .8);
+    background: linear-gradient(135deg, #6d28d9, #4c1d95); color: #fff;
+    box-shadow: 0 6px 18px -12px rgba(109, 40, 217, .8);
   }
   .bant h1 { font-size: 1.2rem; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
   .bant .durum {
@@ -256,6 +272,8 @@
   @media (hover: hover) {
     .balon:hover { transform: translateY(-3px); box-shadow: 0 10px 20px -12px var(--vurgu); }
   }
+  .baglantilar:empty { display: none; }
+  .balon { max-width: 100%; overflow-wrap: anywhere; }
   .balon:active { transform: scale(.97); transition-duration: .1s; }
 
   /* Sağ altta tema değiştirme balonu (soldaki kilidin eşi) */
@@ -279,6 +297,11 @@
   @media (max-width: 330px) { .araclar { grid-template-columns: 1fr; } }
   /* Dar telefonlar: başlık tek satırda kalsın, durum yazısı gerekirse iki satıra insin */
   @media (max-width: 520px) {
+    /* Biten dosya satırı: üstte ad ve ✕, altta boyut ve İndir */
+    .liste li[data-durum="tamam"] { row-gap: 2px; }
+    .liste li[data-durum="tamam"] .ad { flex-basis: calc(100% - 44px); }
+    .liste li[data-durum="tamam"] .boyut { order: 1; flex: 1; }
+    .liste li[data-durum="tamam"] .satir-indir { order: 1; }
     .bant { padding: 8px 8px 8px 14px; border-radius: 14px; gap: 8px; }
     .bant h1 { font-size: 1.08rem; }
     .durum { font-size: .72rem; gap: 6px; white-space: normal; text-align: right; line-height: 1.2; }
@@ -287,6 +310,33 @@
     .arac i { width: 38px; height: 38px; font-size: 1.2rem; border-radius: 11px; margin-bottom: 6px; }
     .arac span { font-size: .78rem; }
   }
+
+  /* ===== Sade: tek vurgu rengi (turkuaz); araç renkleri sadece ana sayfadaki simge kutularında ===== */
+  .bant { box-shadow: none; }
+  .arac, .panel, .balon { box-shadow: none; }
+  .arac::before { background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--vurgu-acik), transparent 70%); }
+  .arac::after { color: var(--vurgu); }
+  .arac:focus-visible { outline-color: var(--vurgu); }
+  @media (hover: hover) {
+    .arac:hover { border-color: var(--vurgu); box-shadow: 0 14px 24px -18px var(--vurgu); }
+    .arac:hover b { color: var(--vurgu); }
+  }
+  .panel[data-arac] { --r: var(--vurgu); --ra: var(--vurgu-acik); }
+  .panel[data-arac]::before { display: none; }
+  .panel[data-arac] .ana-btn:not(:disabled):hover { box-shadow: none; }
+
+  /* Bakım modu: araçlar ve geri bildirim gizlenir, indirme linkleri kalır */
+  .bakim { display: none; text-align: center; padding: 16px 16px 24px; }
+  .bakim img { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 auto; border-radius: 12px; }
+  .bakim h2 { margin: 12px 0 4px; font-size: 1.25rem; }
+  .bakim .aciklama { margin-bottom: 18px; }
+  .bakimda .bakim { display: block; }
+  .bakimda #ana-sayfa, .bakimda #arac-sayfasi, .bakimda #oneri-sayfasi, .bakimda .ikinci-satir, .bakimda .not { display: none; }
+  .bakim-seridi {
+    margin: 0 0 12px; padding: 9px 14px; border-radius: 12px; font-size: .86rem;
+    background: var(--vurgu-acik); border: 1px solid var(--vurgu);
+  }
+  .bakim-seridi a { color: var(--vurgu); font-weight: 600; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -298,6 +348,15 @@
       <span id="durum-yazi">Sunucu kontrol ediliyor</span>
     </span>
   </header>
+
+  <p class="bakim-seridi" id="bakim-seridi" hidden>🛠️ Bakım modu açık. Siteyi şu an sadece sen görüyorsun. <a href="yonetim.html">Panele git</a></p>
+
+  <section class="panel bakim">
+    <img src="img/bakim.jpg" alt="" width="480" height="267">
+    <h2>Sitede bakım var</h2>
+    <p class="aciklama">Hemşire babaglar bakım ile ilgileniyor, lütfen daha sonra tekrar deneyiniz.</p>
+    <button class="ikincil-btn" id="bakim-yenile" type="button">Tekrar dene</button>
+  </section>
 
   <section id="ana-sayfa">
     <div class="araclar">
@@ -358,7 +417,8 @@
   </section>
 
   <footer>
-    <div class="baglantilar">
+    <!-- Bu linkler admin panelinden düzenlenir; buradakiler sunucu cevap verene kadar görünen yedektir. -->
+    <div class="baglantilar" id="linkler">
       <a class="balon" href="https://drive.proton.me/urls/45K2PTS230#OJ3q7NLgEtPY" target="_blank" rel="noopener noreferrer">📁 Proton İndirme Linki</a>
       <a class="balon" href="https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e" target="_blank" rel="noopener noreferrer">📓 Notion İndirme Linki</a>
     </div>

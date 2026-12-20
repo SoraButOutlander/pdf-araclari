@@ -11,14 +11,14 @@
 <style>
   :root {
     --bg: #f4f6f8; --kart: #ffffff; --yazi: #17202a; --soluk: #5b6672; --cizgi: #dfe4ea;
-    --vurgu: #0f766e; --vurgu-yazi: #ffffff; --vurgu-acik: #e6f4f2; --hata: #b42318; --hata-acik: #fdecea;
+    --vurgu: #6d28d9; --vurgu-yazi: #ffffff; --vurgu-acik: #f1ebfd; --hata: #b42318; --hata-acik: #fdecea;
     --uyari: #b54708; --uyari-acik: #fef0c7;
   }
   /* Koyu tema: ana sayfadaki tuşla seçilen tema burada da geçerli (tema.js) */
   :root[data-tema="koyu"] {
     color-scheme: dark;
     --bg: #0f1418; --kart: #182026; --yazi: #e8edf1; --soluk: #9aa6b2; --cizgi: #2a343c;
-    --vurgu: #2bb3a3; --vurgu-yazi: #06201d; --vurgu-acik: #12302d; --hata: #f97066; --hata-acik: #3a1a17;
+    --vurgu: #a78bfa; --vurgu-yazi: #1a1033; --vurgu-acik: #271f45; --hata: #f97066; --hata-acik: #3a1a17;
     --uyari: #fdb022; --uyari-acik: #3a2a0c;
   }
   :root[data-tema="acik"] { color-scheme: light; }
@@ -52,6 +52,25 @@
   .rozet.sikayet { background: var(--uyari-acik); color: var(--uyari); }
   .metin { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
   .sil { margin-left: auto; border: 0; background: none; color: var(--hata); font-size: .82rem; padding: 4px 6px; }
+  .link-karti { margin-bottom: 24px; }
+  .link-karti > p { margin: 0 0 12px; color: var(--soluk); font-size: .9rem; }
+  .link-satiri { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; margin-bottom: 8px; }
+  .link-satiri input { margin: 0 !important; padding: 9px 11px !important; }
+  .link-satiri .sil { margin: 0; }
+  .link-alt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .link-alt .btn { width: auto; padding: 9px 18px; }
+  .link-alt .ikincil { padding: 9px 14px; }
+  @media (max-width: 520px) {
+    .link-satiri { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--cizgi); }
+    .link-satiri .adres { grid-row: 2; grid-column: 1 / -1; }
+  }
+  .bakim-karti { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
+  .bakim-karti > div { flex: 1 1 220px; }
+  .bakim-karti h2 { margin: 0 0 2px; }
+  .bakim-karti p { margin: 0; color: var(--soluk); font-size: .9rem; }
+  .bakim-karti .btn { width: auto; padding: 10px 18px; }
+  .bakim-karti.acik { border-color: var(--uyari); background: var(--uyari-acik); }
+  .bakim-karti.acik p { color: var(--uyari); }
   .bilgi { color: var(--soluk); text-align: center; padding: 30px 0; }
   .hata { background: var(--hata-acik); color: var(--hata); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: .92rem; }
   [hidden] { display: none !important; }
@@ -60,7 +79,7 @@
 <body>
 <main>
   <header>
-    <h1>HEM PDF Araçları</h1>
+    <h1 id="baslik">HEM PDF Araçları</h1>
     <a href="./">Siteye dön</a>
   </header>
 
@@ -75,6 +94,25 @@
   </form>
 
   <section id="panel" hidden>
+    <div class="kart bakim-karti" id="bakim-karti">
+      <div>
+        <h2 class="bolum">🛠️ Bakım modu</h2>
+        <p id="bakim-yazi" role="status">Durum okunuyor…</p>
+      </div>
+      <button class="btn" id="bakim-btn" type="button" disabled>Bakıma al</button>
+    </div>
+    <form class="kart link-karti" id="link-form" novalidate>
+      <h2 class="bolum">🔗 İndirme linkleri</h2>
+      <p>Ana sayfadaki link düğmeleri. Adın başına emoji koyabilirsin.</p>
+      <div id="link-liste"></div>
+      <div class="link-alt">
+        <button class="ikincil" id="link-ekle" type="button">+ Link ekle</button>
+        <span class="bosluk"></span>
+        <span class="sayi" id="link-durum" role="status"></span>
+        <button class="btn" id="link-kaydet" disabled>Kaydet</button>
+      </div>
+      <div class="hata" id="link-hata" role="alert" hidden></div>
+    </form>
     <h2 class="bolum">💬 Geri Bildirimler</h2>
     <div class="arac-cubugu">
       <span class="sayi" id="sayi"></span>
@@ -150,6 +188,125 @@ async function yukle() {
   }
 }
 
+// ---------- Bakım modu ----------
+let bakim = null; // true: bakımda, false: açık, null: bilinmiyor
+
+function bakimCiz(hata) {
+  $("#bakim-karti").classList.toggle("acik", bakim === true);
+  $("#bakim-btn").disabled = bakim === null;
+  $("#bakim-btn").textContent = bakim ? "Siteyi aç" : "Bakıma al";
+  $("#bakim-yazi").textContent = hata || (bakim
+    ? "Açık. Ziyaretçiler bakım yazısını görüyor, sen bu sekmede siteyi kullanabilirsin."
+    : "Kapalı. Site herkese açık.");
+}
+
+// ---------- İndirme linkleri ----------
+const LINK_EN_FAZLA = 8;
+let linkler = null;        // null: sunucudan okunamadı
+let linkDegisti = false;   // kaydedilmemiş değişiklik var
+
+function linkDugmeleri() {
+  $("#link-kaydet").disabled = !linkDegisti;
+  $("#link-ekle").disabled = !linkler || linkler.length >= LINK_EN_FAZLA;
+}
+function linkDegisiklik() {
+  linkDegisti = true;
+  $("#link-durum").textContent = "Kaydedilmedi"; $("#link-hata").hidden = true;
+  linkDugmeleri();
+}
+
+function linkleriCiz() {
+  $("#link-liste").replaceChildren(...(linkler || []).map((l, i) => {
+    const satir = document.createElement("div"); satir.className = "link-satiri";
+    const alan = (anahtar, etiket, ornek, enFazla) => {
+      const g = document.createElement("input");
+      g.type = "text"; g.className = anahtar; g.value = l[anahtar]; g.placeholder = ornek; g.maxLength = enFazla;
+      g.setAttribute("aria-label", (i + 1) + ". link " + etiket); g.spellcheck = false;
+      g.addEventListener("input", () => { l[anahtar] = g.value; linkDegisiklik(); });
+      return g;
+    };
+    const adres = alan("adres", "adresi", "https://…", 1000); adres.inputMode = "url"; adres.autocapitalize = "none";
+    const sil = document.createElement("button"); sil.type = "button"; sil.className = "sil"; sil.textContent = "Sil";
+    sil.setAttribute("aria-label", (i + 1) + ". linki sil");
+    sil.addEventListener("click", () => { linkler.splice(i, 1); linkleriCiz(); linkDegisiklik(); });
+    satir.append(alan("ad", "adı", "Düğmede yazacak ad", 40), adres, sil);
+    return satir;
+  }));
+  linkDugmeleri();
+}
+
+function linkHata(metin) { $("#link-hata").textContent = metin; $("#link-hata").hidden = false; }
+
+$("#link-ekle").addEventListener("click", () => {
+  linkler.push({ ad: "", adres: "" }); linkleriCiz(); linkDegisiklik();
+  $("#link-liste").lastElementChild.querySelector(".ad").focus();
+});
+
+$("#link-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!linkler || !linkDegisti) return;
+  for (const l of linkler) {
+    l.ad = l.ad.trim(); l.adres = l.adres.trim();
+    if (l.adres && !/^[a-z][a-z0-9+.-]*:/i.test(l.adres)) l.adres = "https://" + l.adres;
+  }
+  linkler = linkler.filter((l) => l.ad || l.adres); // boş bırakılan satırlar
+  linkleriCiz();
+  const eksik = linkler.find((l) => !l.ad || !/^https?:\/\/[^\s/]+\.\S+$/i.test(l.adres));
+  if (eksik) return linkHata(eksik.ad ? `"${eksik.ad}" için geçerli bir adres yaz (https:// ile başlamalı).` : "Adı boş olan bir link var.");
+  $("#link-kaydet").disabled = true; $("#link-durum").textContent = "Kaydediliyor…"; $("#link-hata").hidden = true;
+  $("#link-liste").inert = true; $("#link-ekle").disabled = true;
+  try {
+    const d = await istek("/linkler", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ linkler }),
+    });
+    linkler = d.linkler; linkDegisti = false;
+    linkleriCiz(); $("#link-durum").textContent = "Kaydedildi ✓";
+  } catch (err) {
+    if (err.durum === 401) return cikis("Kullanıcı adı veya şifre hatalı.");
+    $("#link-durum").textContent = "Kaydedilmedi";
+    linkHata("Kaydedilemedi: " + (err.message === "Failed to fetch" ? "sunucuya ulaşılamadı." : err.message));
+  } finally { $("#link-liste").inert = false; linkDugmeleri(); }
+});
+
+async function ayarlariOku() {
+  bakim = null; bakimCiz("Durum okunuyor…");
+  if (!linkDegisti) { linkler = null; linkleriCiz(); $("#link-hata").hidden = true; $("#link-durum").textContent = "Yükleniyor…"; }
+  try {
+    const d = await istek("/saglik");
+    if (!linkDegisti) {
+      $("#link-durum").textContent = "";
+      if (Array.isArray(d.linkler)) { linkler = d.linkler; linkleriCiz(); }
+      else linkHata(d.linkler === null ? "Linkler okunamadı. Biraz sonra Yenile'ye bas." : "Sunucu henüz güncellenmemiş.");
+    }
+    if (typeof d.bakim !== "boolean") return bakimCiz("Sunucu henüz güncellenmemiş. sunucu klasöründeki app.py dosyasını GitHub'a yükle.");
+    bakim = d.bakim; bakimCiz();
+  } catch (e) {
+    bakimCiz("Durum okunamadı. Yenile'ye bas.");
+    if (!linkDegisti) { $("#link-durum").textContent = ""; linkHata("Linkler okunamadı. Yenile'ye bas."); }
+  }
+}
+
+$("#bakim-btn").addEventListener("click", async () => {
+  const eski = bakim;
+  $("#bakim-btn").disabled = true; $("#bakim-btn").textContent = "Kaydediliyor…";
+  try {
+    const d = await istek("/bakim", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acik: !eski }),
+    });
+    bakim = d.bakim; bakimCiz();
+  } catch (e) {
+    if (e.durum === 401) return cikis("Kullanıcı adı veya şifre hatalı.");
+    bakim = eski;
+    bakimCiz("Değiştirilemedi: " + (e.message === "Failed to fetch" ? "sunucuya ulaşılamadı." : e.message));
+  }
+});
+
+function panelAc() {
+  $("#giris").hidden = true; $("#panel").hidden = false;
+  $("#baslik").textContent = "Admin Paneli";
+  ayarlariOku();
+}
+
 async function mesajSil(id) {
   if (!confirm("Bu mesaj kalıcı olarak silinsin mi?")) return;
   try {
@@ -162,9 +319,11 @@ async function mesajSil(id) {
 }
 
 function cikis(hataMesaji) {
+  linkDegisti = false;
   kullanici = ""; sifre = "";
   sessionStorage.removeItem("yoneticiKullanici"); sessionStorage.removeItem("yoneticiSifre");
   $("#panel").hidden = true; $("#giris").hidden = false;
+  $("#baslik").textContent = "HEM PDF Araçları";
   $("#giris-hata").hidden = !hataMesaji;
   if (hataMesaji) $("#giris-hata").textContent = hataMesaji;
 }
@@ -184,7 +343,7 @@ $("#giris").addEventListener("submit", async (e) => {
     sessionStorage.setItem("yoneticiKullanici", kullanici);
     sessionStorage.setItem("yoneticiSifre", sifre);
     $("#sifre").value = "";
-    $("#giris").hidden = true; $("#panel").hidden = false;
+    panelAc();
     ciz();
   } catch (err) {
     kullanici = ""; sifre = "";
@@ -194,10 +353,10 @@ $("#giris").addEventListener("submit", async (e) => {
     $("#giris-btn").disabled = false; $("#giris-btn").textContent = "Giriş yap";
   }
 });
-$("#yenile").addEventListener("click", yukle);
+$("#yenile").addEventListener("click", () => { yukle(); ayarlariOku(); });
 $("#cikis").addEventListener("click", () => cikis());
 
-if (kullanici && sifre) { $("#giris").hidden = true; $("#panel").hidden = false; yukle(); }
+if (kullanici && sifre) { panelAc(); yukle(); }
 </script>
 </body>
 </html>
