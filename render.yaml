@@ -1,0 +1,33 @@
+# Render "Blueprint" dosyası: iki ücretsiz servisi tek seferde kurar.
+services:
+  # 1) Dönüştürme sunucusu (15 dk kullanılmazsa uyur, istek gelince kendiliğinden uyanır)
+  - type: web
+    name: pdf-sunucu
+    runtime: docker
+    plan: free
+    dockerContext: ./sunucu
+    dockerfilePath: ./sunucu/Dockerfile
+    healthCheckPath: /saglik
+    envVars:
+      - key: ACCESS_CODE   # sınıfa vereceğiniz erişim kodu; kurulumda sorulur
+        sync: false
+      - key: MAX_MB
+        value: "50"
+      - key: DATABASE_URL     # Neon'dan alınan bağlantı adresi (geri bildirim mesajları için)
+        sync: false
+      # Kullanıcı girişi (pjs) sunucu kodunda tanımlı. Şifreyi değiştirmek istersen
+      # Render → pdf-sunucu → Environment kısmına ADMIN_USERNAME ve ADMIN_PASSWORD ekle.
+
+  # 2) Uygulamanın kendisi (statik site: hiç uyumaz, her zaman anında açılır)
+  - type: web
+    name: pdf-araclari
+    runtime: static
+    staticPublishPath: ./site
+    buildCommand: ""
+    headers:
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /config.js
+        name: Cache-Control
+        value: no-cache

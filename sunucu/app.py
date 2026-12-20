@@ -1,0 +1,407 @@
+"""PDF Araçları - dönüştürme sunucusu.
+
+Uç noktalar:
+  GET  /saglik              -> sunucu ayakta mı (uyandırma için)
+  POST /office-pdf          -> Word / PowerPoint / Excel -> PDF (LibreOffice)
+  POST /sikistir            -> PDF sıkıştırma (Ghostscript)
+  POST /pdf-resim           -> PDF sayfalarını JPG yapıp ZIP olarak döndürür
+  POST /geri-bildirim       -> anonim şikayet/öneri kaydı (Neon veritabanına)
+  GET  /mesajlar            -> şikayet/önerileri listeler (yönetici şifresiyle)
+  DELETE /mesajlar/{id}     -> bir mesajı siler (yönetici şifresiyle)
+"""
+
+import asyncio
+import hashlib
+import os
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import zipfile
+from pathlib import Path
+from urllib.parse import unquote
+
+import psycopg
+from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+MAX_MB = int(os.getenv("MAX_MB", "50"))
+ACCESS_CODE = os.getenv("ACCESS_CODE", "").strip()
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+# Kullanıcı girişi (geri bildirimleri okumak için).
+# Kullanıcı adı ve şifre burada tanımlı; Render'da bir şey girmek gerekmez.
+# Kod herkese açık depoda durduğu için şifrenin KENDİSİ değil, tuzlanmış PBKDF2-SHA256
+# özeti saklanır: bu özetten şifreyi geri çıkarmak mümkün değildir.
+# Render'da ADMIN_USERNAME / ADMIN_PASSWORD girilirse bunların yerine onlar geçerli olur
+# (şifreyi koda dokunmadan değiştirmek için).
+VARSAYILAN_KULLANICI = "pjs"
+VARSAYILAN_SIFRE_OZETI = {
+    "tuz": "c3abc1f5a1d40616382ca96d59c2fb86",
+    "tur": 600_000,
+    "ozet": "c9000ef5133d1318cbd42c6e2174a955162aa36a154c552a560edecb1fe13f12",
+}
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip() or VARSAYILAN_KULLANICI
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
+ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+LO_PROFILE = "file:///tmp/lo-profile"
+
+OFFICE_EXT = {
+    ".doc", ".docx", ".odt", ".rtf", ".txt",
+    ".ppt", ".pptx", ".pps", ".ppsx", ".odp",
+    ".xls", ".xlsx", ".ods", ".csv",
+}
+LEVELS = {"dusuk": "/printer", "orta": "/ebook", "yuksek": "/screen"}
+
+app = FastAPI(title="PDF Araçları")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ORIGINS,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Eski-Boyut", "X-Yeni-Boyut"],
+)
+
+# Ücretsiz sunucuda bellek az: aynı anda tek ağır iş çalışsın, diğerleri sırada beklesin.
+is_kilidi = asyncio.Semaphore(1)
+
+
+def kod_kontrol(kod: str | None) -> None:
+    if ACCESS_CODE and (kod or "").strip() != ACCESS_CODE:
+        raise HTTPException(401, "Erişim kodu hatalı.")
+
+
+async def kaydet(dosya: UploadFile, klasor: Path, izinli: set[str]) -> tuple[Path, str]:
+    ad = Path(dosya.filename or "dosya").name
+    uzanti = Path(ad).suffix.lower()
+    if uzanti not in izinli:
+        raise HTTPException(400, f"Bu dosya türü desteklenmiyor: {uzanti or 'uzantısız'}")
+    hedef = klasor / f"girdi{uzanti}"
+    boyut = 0
+    with hedef.open("wb") as f:
+        while parca := await dosya.read(1024 * 1024):
+            boyut += len(parca)
+            if boyut > MAX_MB * 1024 * 1024:
+                raise HTTPException(413, f"Dosya {MAX_MB} MB'tan büyük olamaz.")
+            f.write(parca)
+    if boyut == 0:
+        raise HTTPException(400, "Dosya boş.")
+    return hedef, Path(ad).stem or "dosya"
+
+
+def calistir(komut: list[str], zaman_asimi: int = 240) -> None:
+    try:
+        sonuc = subprocess.run(komut, capture_output=True, timeout=zaman_asimi)
+    except subprocess.TimeoutExpired:
+        raise HTTPException(504, "İşlem çok uzun sürdü. Daha küçük bir dosya deneyin.")
+    if sonuc.returncode != 0:
+        print("HATA:", komut[0], sonuc.stderr.decode(errors="ignore")[-2000:], flush=True)
+        raise HTTPException(500, "Dönüştürme başarısız oldu. Dosya bozuk veya şifreli olabilir.")
+
+
+def yeni_klasor() -> Path:
+    return Path(tempfile.mkdtemp(prefix="is-"))
+
+
+def temizle(klasor: Path) -> None:
+    shutil.rmtree(klasor, ignore_errors=True)
+
+
+# LibreOffice aynı profili iki işlem aynı anda kullanırsa takılır; ısınma dahil hep sırayla.
+lo_kilidi = threading.Lock()
+
+
+def libreoffice_pdf(girdi: Path, cikti_klasoru: Path) -> Path:
+    cikti_klasoru.mkdir(exist_ok=True)
+    with lo_kilidi:
+        calistir([
+            "soffice", "--headless", "--norestore", "--nolockcheck", "--nodefault",
+            f"-env:UserInstallation={LO_PROFILE}",
+            "--convert-to", "pdf", "--outdir", str(cikti_klasoru), str(girdi),
+        ])
+    cikti = cikti_klasoru / (girdi.stem + ".pdf")
+    if not cikti.exists():
+        raise HTTPException(500, "Dönüştürme başarısız oldu.")
+    return cikti
+
+
+def eski_dosyalari_sil(en_fazla_dakika: int = 15) -> None:
+    """Normalde her iş bitince klasörü hemen silinir. Kullanıcı indirme sırasında sayfayı
+    kapatırsa bu adım atlanabilir; bu süpürücü öyle kalan her şeyi en geç birkaç dakikada siler."""
+    sinir = time.time() - en_fazla_dakika * 60
+    for klasor in Path(tempfile.gettempdir()).glob("is-*"):
+        try:
+            if klasor.stat().st_mtime < sinir:
+                temizle(klasor)
+        except FileNotFoundError:
+            pass
+
+
+@app.on_event("startup")
+def supurucu_baslat() -> None:
+    def _dongu() -> None:
+        while True:
+            eski_dosyalari_sil()
+            time.sleep(5 * 60)
+    threading.Thread(target=_dongu, daemon=True).start()
+
+
+@app.on_event("startup")
+def isit() -> None:
+    """LibreOffice ilk çalışmada profil oluşturur (birkaç saniye). Bunu açılışta arka planda yap."""
+    def _isit() -> None:
+        k = yeni_klasor()
+        try:
+            (k / "bos.txt").write_text("isinma")
+            libreoffice_pdf(k / "bos.txt", k)
+        except Exception as e:  # ısınma başarısız olsa da sunucu çalışmaya devam eder
+            print("Isınma atlandı:", e, flush=True)
+        finally:
+            temizle(k)
+    threading.Thread(target=_isit, daemon=True).start()
+
+
+@app.get("/saglik")
+def saglik() -> dict:
+    return {"ok": True, "kod_gerekli": bool(ACCESS_CODE), "max_mb": MAX_MB}
+
+
+@app.post("/office-pdf")
+async def office_pdf(
+    arka: BackgroundTasks,
+    dosya: UploadFile = File(...),
+    x_erisim_kodu: str | None = Header(None),
+):
+    kod_kontrol(x_erisim_kodu)
+    k = yeni_klasor()
+    arka.add_task(temizle, k)
+    try:
+        girdi, ad = await kaydet(dosya, k, OFFICE_EXT)
+        async with is_kilidi:
+            cikti = await asyncio.to_thread(libreoffice_pdf, girdi, k / "cikti")
+    except Exception:
+        temizle(k)
+        raise
+    return FileResponse(cikti, media_type="application/pdf", filename=f"{ad}.pdf")
+
+
+@app.post("/sikistir")
+async def sikistir(
+    arka: BackgroundTasks,
+    dosya: UploadFile = File(...),
+    seviye: str = Form("orta"),
+    x_erisim_kodu: str | None = Header(None),
+):
+    kod_kontrol(x_erisim_kodu)
+    ayar = LEVELS.get(seviye, "/ebook")
+    k = yeni_klasor()
+    arka.add_task(temizle, k)
+    try:
+        girdi, ad = await kaydet(dosya, k, {".pdf"})
+        cikti = k / "cikti.pdf"
+        async with is_kilidi:
+            await asyncio.to_thread(calistir, [
+                "gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.5",
+                f"-dPDFSETTINGS={ayar}", "-dDetectDuplicateImages=true",
+                "-dNOPAUSE", "-dQUIET", "-dBATCH", "-dSAFER",
+                f"-sOutputFile={cikti}", str(girdi),
+            ])
+    except Exception:
+        temizle(k)
+        raise
+    eski, yeni = girdi.stat().st_size, cikti.stat().st_size
+    # Sıkıştırılmış hali daha büyük çıktıysa orijinali geri ver.
+    sonuc = cikti if yeni < eski else girdi
+    return FileResponse(
+        sonuc,
+        media_type="application/pdf",
+        filename=f"{ad}-kucuk.pdf",
+        headers={"X-Eski-Boyut": str(eski), "X-Yeni-Boyut": str(min(eski, yeni))},
+    )
+
+
+@app.post("/pdf-resim")
+async def pdf_resim(
+    arka: BackgroundTasks,
+    dosya: UploadFile = File(...),
+    x_erisim_kodu: str | None = Header(None),
+):
+    kod_kontrol(x_erisim_kodu)
+    k = yeni_klasor()
+    arka.add_task(temizle, k)
+    try:
+        girdi, ad = await kaydet(dosya, k, {".pdf"})
+        sayfalar = k / "sayfalar"
+        sayfalar.mkdir()
+        async with is_kilidi:
+            await asyncio.to_thread(calistir, [
+                "gs", "-sDEVICE=jpeg", "-r150", "-dJPEGQ=85",
+                "-dNOPAUSE", "-dQUIET", "-dBATCH", "-dSAFER",
+                f"-sOutputFile={sayfalar / 'sayfa-%03d.jpg'}", str(girdi),
+            ])
+        zip_yolu = k / "sayfalar.zip"
+        with zipfile.ZipFile(zip_yolu, "w", zipfile.ZIP_STORED) as z:
+            for s in sorted(sayfalar.glob("*.jpg")):
+                z.write(s, f"{ad}-{s.name}")
+    except Exception:
+        temizle(k)
+        raise
+    return FileResponse(zip_yolu, media_type="application/zip", filename=f"{ad}-sayfalar.zip")
+
+
+# ---------------------------------------------------------------------------
+# Anonim şikayet / öneri
+# Kaydedilen tek şey: tür, mesaj metni ve tarih. Ad, e-posta, IP, tarayıcı bilgisi
+# hiçbir yere yazılmaz. (Uvicorn erişim kaydı da Dockerfile'da kapatıldı.)
+# ---------------------------------------------------------------------------
+# Sitede artık tür seçimi yok; her mesaj "geri_bildirim" olarak gelir.
+# Eski türler, olası eski kayıtlar düzgün görünsün diye duruyor.
+TURLER = {"geri_bildirim": "Geri bildirim", "sikayet": "Şikayet", "oneri": "Öneri"}
+MESAJ_EN_FAZLA = 2000
+_tablo_hazir = False
+# Spam koruması: aynı kişiden saatte en fazla 5 mesaj. Sadece bellekte, IP'nin
+# tuzlanmış özeti tutulur; sunucu uyuyunca tamamen silinir, veritabanına yazılmaz.
+_tuz = secrets.token_bytes(16)
+_gonderimler: dict[str, list[float]] = {}
+
+
+class GeriBildirim(BaseModel):
+    tur: str = "geri_bildirim"
+    mesaj: str
+    web: str = ""  # botları yakalamak için gizli alan; insanlar bunu boş bırakır
+
+
+def db_baglan():
+    if not DATABASE_URL:
+        raise HTTPException(503, "Şikayet/öneri kutusu henüz kurulmamış.")
+    try:
+        return psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=20)
+    except psycopg.Error as e:
+        print("Veritabanı bağlantı hatası:", e, flush=True)
+        raise HTTPException(503, "Şu an mesaj kaydedilemiyor, biraz sonra tekrar deneyin.")
+
+
+def tablo_olustur(baglanti) -> None:
+    global _tablo_hazir
+    if not _tablo_hazir:
+        baglanti.execute(
+            "CREATE TABLE IF NOT EXISTS geri_bildirim ("
+            " id SERIAL PRIMARY KEY,"
+            " tur TEXT NOT NULL,"
+            " mesaj TEXT NOT NULL,"
+            " tarih TIMESTAMPTZ NOT NULL DEFAULT now())"
+        )
+        _tablo_hazir = True
+
+
+# Özet hesaplamak bu küçük sunucuda 1-3 saniye sürer. Doğru şifre bir kez onaylanınca
+# hızlı bir SHA-256 özeti bellekte tutulur; sonraki istekler (listeleme, silme) beklemez.
+_onayli_sifre: bytes | None = None
+
+
+def _sifre_dogru_mu(sifre: str) -> bool:
+    global _onayli_sifre
+    if ADMIN_PASSWORD:  # Render'da şifre girildiyse o geçerli
+        return secrets.compare_digest(sifre.encode(), ADMIN_PASSWORD.encode())
+    hizli = hashlib.sha256(sifre.encode()).digest()
+    if _onayli_sifre is not None and secrets.compare_digest(hizli, _onayli_sifre):
+        return True
+    o = VARSAYILAN_SIFRE_OZETI
+    hesap = hashlib.pbkdf2_hmac("sha256", sifre.encode(), bytes.fromhex(o["tuz"]), o["tur"])
+    if secrets.compare_digest(hesap, bytes.fromhex(o["ozet"])):
+        _onayli_sifre = hizli
+        return True
+    return False
+
+
+def yonetici_kontrol(kullanici: str | None, sifre: str | None) -> None:
+    # Tarayıcı Türkçe karakterler bozulmasın diye değerleri URL kodlamasıyla gönderir.
+    kullanici = unquote(kullanici or "").strip()
+    sifre = unquote(sifre or "")
+    if len(sifre) > 200:  # aşırı uzun girişle sunucuyu yormayı engelle
+        sifre = ""
+    # İkisini de her zaman kontrol et: hangisinin yanlış olduğu belli olmasın.
+    ad_dogru = secrets.compare_digest(kullanici.encode(), ADMIN_USERNAME.encode())
+    sifre_dogru = _sifre_dogru_mu(sifre)
+    if not (ad_dogru and sifre_dogru):
+        time.sleep(1)  # şifre denemeyi yavaşlat
+        raise HTTPException(401, "Kullanıcı adı veya şifre hatalı.")
+
+
+def cok_sik_mi(istek: Request) -> bool:
+    ip = (istek.headers.get("x-forwarded-for") or (istek.client.host if istek.client else "")).split(",")[0].strip()
+    anahtar = hashlib.sha256(_tuz + ip.encode()).hexdigest()
+    simdi = time.time()
+    son = [t for t in _gonderimler.get(anahtar, []) if simdi - t < 3600]
+    if len(son) >= 5:
+        _gonderimler[anahtar] = son
+        return True
+    son.append(simdi)
+    _gonderimler[anahtar] = son
+    if len(_gonderimler) > 5000:  # bellek şişmesin
+        _gonderimler.clear()
+    return False
+
+
+def _kaydet(tur: str, mesaj: str) -> None:
+    with db_baglan() as b:
+        tablo_olustur(b)
+        b.execute("INSERT INTO geri_bildirim (tur, mesaj) VALUES (%s, %s)", (tur, mesaj))
+
+
+def _listele() -> list[dict]:
+    with db_baglan() as b:
+        tablo_olustur(b)
+        satirlar = b.execute(
+            "SELECT id, tur, mesaj, tarih FROM geri_bildirim ORDER BY tarih DESC LIMIT 500"
+        ).fetchall()
+    return [
+        {"id": s[0], "tur": TURLER.get(s[1], s[1]), "mesaj": s[2], "tarih": s[3].isoformat()}
+        for s in satirlar
+    ]
+
+
+def _sil(mesaj_id: int) -> None:
+    with db_baglan() as b:
+        tablo_olustur(b)
+        b.execute("DELETE FROM geri_bildirim WHERE id = %s", (mesaj_id,))
+
+
+@app.post("/geri-bildirim")
+async def geri_bildirim(veri: GeriBildirim, istek: Request, x_erisim_kodu: str | None = Header(None)):
+    kod_kontrol(x_erisim_kodu)
+    if veri.web:  # bot; sessizce "tamam" de
+        return {"ok": True}
+    mesaj = veri.mesaj.strip()
+    if len(mesaj) < 3:
+        raise HTTPException(400, "Mesaj çok kısa.")
+    if len(mesaj) > MESAJ_EN_FAZLA:
+        raise HTTPException(400, f"Mesaj en fazla {MESAJ_EN_FAZLA} karakter olabilir.")
+    if cok_sik_mi(istek):
+        raise HTTPException(429, "Çok fazla mesaj gönderdiniz. Biraz sonra tekrar deneyin.")
+    tur = veri.tur if veri.tur in TURLER else "geri_bildirim"
+    await asyncio.to_thread(_kaydet, tur, mesaj)
+    return {"ok": True}
+
+
+@app.get("/mesajlar")
+async def mesajlar(
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
+    return await asyncio.to_thread(_listele)
+
+
+@app.delete("/mesajlar/{mesaj_id}")
+async def mesaj_sil(
+    mesaj_id: int,
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
+    await asyncio.to_thread(_sil, mesaj_id)
+    return {"ok": True}

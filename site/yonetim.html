@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Kullanıcı Girişi · HEM PDF Araçları</title>
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<script src="tema.js"></script>
+<style>
+  :root {
+    --bg: #f4f6f8; --kart: #ffffff; --yazi: #17202a; --soluk: #5b6672; --cizgi: #dfe4ea;
+    --vurgu: #0f766e; --vurgu-yazi: #ffffff; --vurgu-acik: #e6f4f2; --hata: #b42318; --hata-acik: #fdecea;
+    --uyari: #b54708; --uyari-acik: #fef0c7;
+  }
+  /* Koyu tema: ana sayfadaki tuşla seçilen tema burada da geçerli (tema.js) */
+  :root[data-tema="koyu"] {
+    color-scheme: dark;
+    --bg: #0f1418; --kart: #182026; --yazi: #e8edf1; --soluk: #9aa6b2; --cizgi: #2a343c;
+    --vurgu: #2bb3a3; --vurgu-yazi: #06201d; --vurgu-acik: #12302d; --hata: #f97066; --hata-acik: #3a1a17;
+    --uyari: #fdb022; --uyari-acik: #3a2a0c;
+  }
+  :root[data-tema="acik"] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--yazi); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  a { color: var(--vurgu); }
+  .kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 16px; }
+  .giris { max-width: 380px; margin: 40px auto; }
+  .giris b { display: block; margin-bottom: 6px; }
+  .bolum { font-size: 1.05rem; margin: 0 0 12px; }
+  .etiket { display: block; font-size: .85rem; color: var(--soluk); margin-top: 10px; }
+  input[type=password], input[type=text] { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--cizgi); background: var(--bg); color: var(--yazi); font: inherit; margin: 4px 0 4px; }
+  .giris .btn { margin-top: 14px; }
+  button { font: inherit; cursor: pointer; }
+  .btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--vurgu); color: var(--vurgu-yazi); font-weight: 700; }
+  .btn:disabled { opacity: .5; }
+  .arac-cubugu { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .filtre { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 999px; padding: 6px 14px; font-size: .88rem; }
+  .filtre[aria-pressed=true] { background: var(--vurgu); color: var(--vurgu-yazi); border-color: var(--vurgu); }
+  .ikincil { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 10px; padding: 6px 12px; font-size: .88rem; }
+  .bosluk { flex: 1; }
+  .sayi { color: var(--soluk); font-size: .88rem; }
+  .liste { display: grid; gap: 10px; }
+  .mesaj { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 14px 16px; }
+  .ust { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: .82rem; color: var(--soluk); }
+  .rozet { font-weight: 700; border-radius: 999px; padding: 2px 10px; font-size: .78rem; }
+  .rozet.oneri { background: var(--vurgu-acik); color: var(--vurgu); }
+  .rozet.sikayet { background: var(--uyari-acik); color: var(--uyari); }
+  .metin { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  .sil { margin-left: auto; border: 0; background: none; color: var(--hata); font-size: .82rem; padding: 4px 6px; }
+  .bilgi { color: var(--soluk); text-align: center; padding: 30px 0; }
+  .hata { background: var(--hata-acik); color: var(--hata); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: .92rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>HEM PDF Araçları</h1>
+    <a href="./">Siteye dön</a>
+  </header>
+
+  <form class="kart giris" id="giris">
+    <b>🔒 Kullanıcı girişi</b>
+    <label class="etiket" for="kullanici">Kullanıcı adı</label>
+    <input type="text" id="kullanici" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label class="etiket" for="sifre">Şifre</label>
+    <input type="password" id="sifre" autocomplete="current-password" required>
+    <button class="btn" id="giris-btn">Giriş yap</button>
+    <div class="hata" id="giris-hata" hidden></div>
+  </form>
+
+  <section id="panel" hidden>
+    <h2 class="bolum">💬 Geri Bildirimler</h2>
+    <div class="arac-cubugu">
+      <span class="sayi" id="sayi"></span>
+      <span class="bosluk"></span>
+      <button class="ikincil" id="yenile">↻ Yenile</button>
+      <button class="ikincil" id="cikis">Çıkış</button>
+    </div>
+    <div class="hata" id="panel-hata" hidden></div>
+    <div class="liste" id="liste"></div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+const API = ((window.APP_CONFIG && window.APP_CONFIG.API_URL) || "").replace(/\/+$/, "");
+const $ = (s) => document.querySelector(s);
+let kullanici = sessionStorage.getItem("yoneticiKullanici") || "";
+let sifre = sessionStorage.getItem("yoneticiSifre") || "";
+let mesajlar = [];
+
+async function istek(yol, ayar = {}) {
+  // Türkçe karakterler başlıkta bozulmasın diye kodlanarak gönderilir; sunucu çözer.
+  const y = await fetch(API + yol, { ...ayar, headers: {
+    "X-Yonetici-Kullanici": encodeURIComponent(kullanici),
+    "X-Yonetici-Sifre": encodeURIComponent(sifre),
+    ...(ayar.headers || {}),
+  } });
+  if (!y.ok) {
+    let m = "Hata (" + y.status + ")";
+    try { const j = await y.json(); if (typeof j.detail === "string") m = j.detail; } catch (e) { /* */ }
+    const hata = new Error(m); hata.durum = y.status; throw hata;
+  }
+  return y.json();
+}
+
+function tarihYaz(iso) {
+  return new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function ciz() {
+  const liste = $("#liste");
+  liste.innerHTML = "";
+  $("#sayi").textContent = mesajlar.length + " mesaj";
+  if (!mesajlar.length) {
+    const p = document.createElement("p"); p.className = "bilgi"; p.textContent = "Henüz mesaj yok.";
+    liste.append(p); return;
+  }
+  for (const m of mesajlar) {
+    const kart = document.createElement("article"); kart.className = "mesaj";
+    const ust = document.createElement("div"); ust.className = "ust";
+    const tarih = document.createElement("span"); tarih.textContent = tarihYaz(m.tarih);
+    const sil = document.createElement("button"); sil.className = "sil"; sil.textContent = "Sil";
+    sil.addEventListener("click", () => mesajSil(m.id));
+    ust.append(tarih, sil);
+    const metin = document.createElement("p"); metin.className = "metin"; metin.textContent = m.mesaj;
+    kart.append(ust, metin);
+    liste.append(kart);
+  }
+}
+
+async function yukle() {
+  $("#panel-hata").hidden = true;
+  $("#liste").innerHTML = '<p class="bilgi">Yükleniyor… (sunucu uyuyorsa 1 dakika kadar sürebilir)</p>';
+  try {
+    mesajlar = await istek("/mesajlar");
+    ciz();
+  } catch (e) {
+    if (e.durum === 401) return cikis("Kullanıcı adı veya şifre hatalı.");
+    $("#liste").innerHTML = "";
+    $("#panel-hata").textContent = e.message === "Failed to fetch" ? "Sunucuya ulaşılamadı. Tekrar deneyin." : e.message;
+    $("#panel-hata").hidden = false;
+  }
+}
+
+async function mesajSil(id) {
+  if (!confirm("Bu mesaj kalıcı olarak silinsin mi?")) return;
+  try {
+    await istek("/mesajlar/" + id, { method: "DELETE" });
+    mesajlar = mesajlar.filter((m) => m.id !== id);
+    ciz();
+  } catch (e) {
+    $("#panel-hata").textContent = e.message; $("#panel-hata").hidden = false;
+  }
+}
+
+function cikis(hataMesaji) {
+  kullanici = ""; sifre = "";
+  sessionStorage.removeItem("yoneticiKullanici"); sessionStorage.removeItem("yoneticiSifre");
+  $("#panel").hidden = true; $("#giris").hidden = false;
+  $("#giris-hata").hidden = !hataMesaji;
+  if (hataMesaji) $("#giris-hata").textContent = hataMesaji;
+}
+
+$("#giris").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  kullanici = $("#kullanici").value.trim();
+  sifre = $("#sifre").value;
+  if (!kullanici || !sifre) {
+    $("#giris-hata").textContent = "Kullanıcı adı ve şifreyi girin."; $("#giris-hata").hidden = false;
+    return;
+  }
+  $("#giris-btn").disabled = true; $("#giris-btn").textContent = "Kontrol ediliyor…";
+  $("#giris-hata").hidden = true;
+  try {
+    mesajlar = await istek("/mesajlar");
+    sessionStorage.setItem("yoneticiKullanici", kullanici);
+    sessionStorage.setItem("yoneticiSifre", sifre);
+    $("#sifre").value = "";
+    $("#giris").hidden = true; $("#panel").hidden = false;
+    ciz();
+  } catch (err) {
+    kullanici = ""; sifre = "";
+    $("#giris-hata").textContent = err.message === "Failed to fetch" ? "Sunucuya ulaşılamadı. Sunucu uyanıyor olabilir, birkaç saniye sonra tekrar deneyin." : err.message;
+    $("#giris-hata").hidden = false;
+  } finally {
+    $("#giris-btn").disabled = false; $("#giris-btn").textContent = "Giriş yap";
+  }
+});
+$("#yenile").addEventListener("click", yukle);
+$("#cikis").addEventListener("click", () => cikis());
+
+if (kullanici && sifre) { $("#giris").hidden = true; $("#panel").hidden = false; yukle(); }
+</script>
+</body>
+</html>

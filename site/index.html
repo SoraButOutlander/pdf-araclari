@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HEM PDF Araçları</title>
+<meta name="description" content="Word, PowerPoint, Excel → PDF, PDF sıkıştırma, birleştirme, resim ↔ PDF">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f6f8" id="tema-rengi">
+<script src="tema.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HEM PDF">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root {
+    --bg: #f4f6f8; --kart: #ffffff; --yazi: #17202a; --soluk: #5b6672; --cizgi: #dfe4ea;
+    --vurgu: #0f766e; --vurgu-yazi: #ffffff; --vurgu-acik: #e6f4f2; --hata: #b42318; --hata-acik: #fdecea;
+    --golge: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  /* Koyu tema: html'e data-tema="koyu" konunca (sayfa başındaki betik sistem ayarına veya tuşa göre koyar) */
+  :root[data-tema="koyu"] {
+    color-scheme: dark;
+    --bg: #0f1418; --kart: #182026; --yazi: #e8edf1; --soluk: #9aa6b2; --cizgi: #2a343c;
+    --vurgu: #2bb3a3; --vurgu-yazi: #06201d; --vurgu-acik: #12302d; --hata: #f97066; --hata-acik: #3a1a17;
+    --golge: none;
+  }
+  :root[data-tema="acik"] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--yazi);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 1.4rem; margin: 0; letter-spacing: -.01em; }
+  .durum { font-size: .8rem; color: var(--soluk); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .durum::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--soluk); }
+  /* Kedi görünürken noktaya gerek yok; hata durumunda kedi gizlenir, kırmızı nokta görünür */
+  .durum:not([data-d="hata"])::before { display: none; }
+  .durum[data-d="hata"] .durum-kedi { display: none; }
+  .durum-kedi { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; border: 2px solid var(--cizgi); flex: none; display: block; }
+  .durum-kedi img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* Siyah giyinmiş kedi resminde beyaz çerçeve var: yakınlaştırıp sadece kediyi göster */
+  .durum[data-d="uyaniyor"] .durum-kedi img { transform: scale(1.55); transform-origin: 49% 52%; }
+  .durum[data-d="hazir"] .durum-kedi { border-color: #12b76a; }
+  .durum[data-d="uyaniyor"] .durum-kedi { border-color: #f79009; animation: nabiz 1s infinite alternate; }
+  .durum[data-d="hazir"]::before { background: #12b76a; }
+  .durum[data-d="uyaniyor"]::before { background: #f79009; animation: nabiz 1s infinite alternate; }
+  .durum[data-d="hata"]::before { background: var(--hata); }
+  @keyframes nabiz { to { opacity: .3; } }
+
+  .araclar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .arac {
+    text-align: left; background: var(--kart); color: var(--yazi); border: 1px solid var(--cizgi);
+    border-radius: 14px; padding: 14px; cursor: pointer; box-shadow: var(--golge); font: inherit;
+    display: flex; flex-direction: column; gap: 4px; min-height: 96px;
+  }
+  .arac:hover { border-color: var(--vurgu); }
+  /* Tek sayıda araç varsa son kart alt satırda ortada dursun */
+  @media (min-width: 331px) {
+    .arac:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); }
+  }
+  .arac:focus-visible, button:focus-visible, .birak:focus-within { outline: 3px solid var(--vurgu); outline-offset: 2px; }
+  .arac b { font-size: .98rem; }
+  .arac span { font-size: .82rem; color: var(--soluk); }
+  .arac i { font-style: normal; font-size: 1.3rem; }
+
+  .panel { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; padding: 18px; box-shadow: var(--golge); }
+  .geri { background: none; border: 0; color: var(--vurgu); font: inherit; padding: 6px 0; margin-bottom: 8px; cursor: pointer; font-weight: 600; }
+  h2 { font-size: 1.15rem; margin: 0 0 4px; }
+  .aciklama { color: var(--soluk); font-size: .9rem; margin: 0 0 16px; }
+
+  .birak {
+    position: relative; border: 2px dashed var(--cizgi); border-radius: 14px; padding: 26px 16px;
+    text-align: center; color: var(--soluk); transition: border-color .15s, background .15s;
+  }
+  .birak.uzerinde { border-color: var(--vurgu); background: var(--vurgu-acik); }
+  .birak input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+  .birak strong { color: var(--vurgu); display: block; font-size: 1rem; margin-bottom: 2px; }
+
+  .liste { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+  .liste li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 10px; font-size: .9rem; }
+  .liste .ad { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .liste .boyut { color: var(--soluk); font-size: .8rem; }
+  .kucuk-btn { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font: inherit; }
+  .kucuk-btn:disabled { opacity: .3; cursor: default; }
+
+  .secenekler { margin-top: 16px; display: grid; gap: 8px; }
+  .secenekler label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--cizgi); border-radius: 10px; cursor: pointer; }
+  .secenekler label:has(input:checked) { border-color: var(--vurgu); background: var(--vurgu-acik); }
+  .secenekler small { display: block; color: var(--soluk); }
+
+  .ana-btn {
+    width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 12px;
+    background: var(--vurgu); color: var(--vurgu-yazi); font: inherit; font-weight: 700; font-size: 1rem; cursor: pointer;
+  }
+  .ana-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .ikincil-btn { display: inline-flex; justify-content: center; align-items: center; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--vurgu); color: var(--vurgu); background: transparent; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; flex: 1; }
+  .ikincil-btn.dolu { background: var(--vurgu); color: var(--vurgu-yazi); }
+
+  .ilerleme { margin-top: 16px; display: flex; gap: 10px; align-items: center; color: var(--soluk); font-size: .92rem; }
+  .ilerleme::before { content: ""; width: 18px; height: 18px; border: 2.5px solid var(--cizgi); border-top-color: var(--vurgu); border-radius: 50%; animation: don .8s linear infinite; flex: none; }
+  @keyframes don { to { transform: rotate(360deg); } }
+  .sonuc { margin-top: 16px; padding: 14px; border-radius: 12px; background: var(--vurgu-acik); }
+  .sonuc p { margin: 0 0 10px; font-size: .92rem; }
+  .sonuc-ust { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .sonuc-ust p { margin: 0; }
+  .onay-kedi {
+    width: 52px; height: 52px; border-radius: 50%; object-fit: cover; flex: none;
+    border: 2px solid #12b76a; animation: onay-zipla .45s ease-out;
+  }
+  @keyframes onay-zipla { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .onay-kedi { animation: none; } }
+  .sonuc .butonlar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .hata { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--hata-acik); color: var(--hata); font-size: .92rem; }
+  .not { color: var(--soluk); font-size: .8rem; text-align: center; margin-top: 28px; }
+  .secenekler-yan { grid-template-columns: 1fr 1fr; margin: 0 0 12px; }
+  .secenekler-yan label { justify-content: center; }
+  .gizli-alan { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  textarea {
+    width: 100%; resize: vertical; min-height: 130px; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--cizgi); background: var(--bg); color: var(--yazi); font: inherit;
+  }
+  textarea:focus { outline: 3px solid var(--vurgu); outline-offset: 1px; border-color: transparent; }
+  .sayac { text-align: right; font-size: .78rem; color: var(--soluk); margin-top: 4px; }
+  .baglantilar { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+  .baglantilar.ikinci-satir { margin-top: 10px; }
+  .baglantilar + .not { margin-top: 16px; }
+  /* "pjs" içeriğin altında kalan boş alanın tam ortasında dursun */
+  body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  main { flex: 0 0 auto; width: 100%; padding-bottom: 0; }
+  .imza {
+    flex: 1 0 auto; display: flex; align-items: center; justify-content: center;
+    color: var(--soluk); opacity: .7; font-size: .75rem; letter-spacing: .08em; margin: 0; padding: 24px 0;
+  }
+  /* Sol altta, sayfa kaydırılınca da yerinde duran yönetici girişi balonu */
+  .kilit {
+    position: fixed; z-index: 10;
+    left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom));
+    width: 42px; height: 42px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--kart); border: 1px solid var(--cizgi); box-shadow: 0 2px 8px rgba(16,24,40,.12);
+    font-size: 1.05rem; text-decoration: none; opacity: .85; transition: opacity .15s, transform .15s, border-color .15s;
+  }
+  .kilit:hover { opacity: 1; transform: scale(1.06); border-color: var(--vurgu); }
+  .kilit:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
+  .balon {
+    display: inline-flex; align-items: center; gap: 7px; padding: 10px 18px; border-radius: 999px;
+    background: var(--kart); border: 1px solid var(--cizgi); color: var(--yazi); text-decoration: none;
+    font-size: .92rem; font-weight: 600; box-shadow: var(--golge);
+  }
+  .balon:hover { border-color: var(--vurgu); color: var(--vurgu); }
+  /* Geri bildirim balonu: indirme linklerinden biraz (%15) küçük */
+  .balon.kucuk { padding: 8.5px 15px; gap: 6px; font-size: .8rem; }
+  .balon:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
+  /* ================= Renkli görünüm ================= */
+  /* Üst başlık bandı: küçük ve sade */
+  .bant {
+    border-radius: 16px; padding: 10px 12px 10px 18px; margin-bottom: 16px;
+    background: linear-gradient(135deg, #0f766e, #115e59); color: #fff;
+    box-shadow: 0 6px 18px -12px rgba(15, 118, 110, .8);
+  }
+  .bant h1 { font-size: 1.2rem; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
+  .bant .durum {
+    color: #fff; background: rgba(255,255,255,.14);
+    padding: 3px 12px 3px 3px; border-radius: 999px;
+  }
+  .bant .durum-kedi { width: 32px; height: 32px; }
+  .bant .durum-kedi { border-color: rgba(255,255,255,.6); }
+  .bant .durum[data-d="hazir"] .durum-kedi { border-color: #4ade80; }
+  .bant .durum[data-d="uyaniyor"] .durum-kedi { border-color: #fbbf24; }
+
+  /* Araç kartları: her birinin kendi rengi */
+  [data-arac="office"]    { --r: #2563eb; --ra: rgba(37, 99, 235, .13); }
+  [data-arac="sikistir"]  { --r: #ea580c; --ra: rgba(234, 88, 12, .13); }
+  [data-arac="birlestir"] { --r: #7c3aed; --ra: rgba(124, 58, 237, .13); }
+  [data-arac="resim-pdf"] { --r: #16a34a; --ra: rgba(22, 163, 74, .13); }
+  [data-arac="pdf-resim"] { --r: #db2777; --ra: rgba(219, 39, 119, .13); }
+  [data-tema="koyu"] [data-arac="office"]    { --r: #60a5fa; --ra: rgba(96, 165, 250, .16); }
+  [data-tema="koyu"] [data-arac="sikistir"]  { --r: #fb923c; --ra: rgba(251, 146, 60, .16); }
+  [data-tema="koyu"] [data-arac="birlestir"] { --r: #a78bfa; --ra: rgba(167, 139, 250, .16); }
+  [data-tema="koyu"] [data-arac="resim-pdf"] { --r: #4ade80; --ra: rgba(74, 222, 128, .16); }
+  [data-tema="koyu"] [data-arac="pdf-resim"] { --r: #f472b6; --ra: rgba(244, 114, 182, .16); }
+  /* Kartlar sade: renk sadece simge kutusunda ve üzerine gelince görünür */
+  .araclar { gap: 12px; }
+  .arac {
+    --yay: cubic-bezier(.34, 1.56, .64, 1); /* hafif "yaylanan" hareket */
+    position: relative; overflow: hidden; border-radius: 16px; padding: 15px; gap: 2px; min-height: 112px;
+    background: var(--kart); isolation: isolate;
+    transition: transform .35s var(--yay), box-shadow .3s ease, border-color .25s ease;
+  }
+  /* Fareyi takip eden yumuşak renkli ışık (konumu app.js verir) */
+  .arac::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
+    background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--ra), transparent 70%);
+    transition: opacity .3s ease;
+  }
+  .arac i {
+    width: 42px; height: 42px; border-radius: 12px; background: var(--ra); display: grid; place-items: center;
+    font-size: 1.3rem; margin-bottom: 8px; transition: transform .45s var(--yay), background .25s;
+  }
+  .arac b { font-size: 1rem; transition: color .25s; }
+  .arac span { transition: color .25s; }
+  .arac::after {
+    content: "→"; position: absolute; right: 15px; top: 15px; color: var(--r); font-weight: 700;
+    opacity: 0; transform: translateX(-10px); transition: opacity .25s, transform .35s var(--yay);
+  }
+  @media (hover: hover) {
+    .arac:hover { border-color: var(--r); transform: translateY(-5px); box-shadow: 0 16px 28px -16px var(--r), 0 2px 6px -2px rgba(16,24,40,.08); }
+    .arac:hover::before { opacity: 1; }
+    .arac:hover i { transform: translateY(-2px) rotate(-8deg) scale(1.14); }
+    .arac:hover b { color: var(--r); }
+    .arac:hover::after { opacity: 1; transform: none; }
+  }
+  /* Dokunmatikte basınca hafifçe içeri göçsün */
+  .arac:active { transform: scale(.97); transition-duration: .1s; }
+  .arac:focus-visible { outline-color: var(--r); }
+
+  /* Araç sayfası aracın rengini alır */
+  .panel { border-radius: 20px; position: relative; overflow: hidden; padding-top: 22px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 8px 24px -12px rgba(16,24,40,.18); }
+  .panel[data-arac]::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--r); }
+  .panel[data-arac] .geri { color: var(--r); }
+  .arac-basligi { display: flex; align-items: center; gap: 10px; }
+  .arac-basligi i { font-style: normal; width: 40px; height: 40px; border-radius: 12px; background: var(--ra); display: grid; place-items: center; font-size: 1.25rem; flex: none; }
+  .panel[data-arac] .birak strong { color: var(--r); }
+  .panel[data-arac] .birak:hover, .panel[data-arac] .birak.uzerinde { border-color: var(--r); background: var(--ra); }
+  .birak { transition: border-color .15s, background .15s; }
+  .panel[data-arac] .ana-btn { background: var(--r); color: #fff; transition: transform .15s, box-shadow .15s; }
+  [data-tema="koyu"] .panel[data-arac] .ana-btn { color: #0f1418; }
+  .panel[data-arac] .ana-btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 12px 22px -10px var(--r); }
+  .panel[data-arac] .secenekler label:has(input:checked) { border-color: var(--r); background: var(--ra); }
+  .panel[data-arac] .ikincil-btn { border-color: var(--r); color: var(--r); }
+  .panel[data-arac] .ikincil-btn.dolu { background: var(--r); color: #fff; }
+  /* Koyu temada araç renkleri açık tonlu: dolu butonlarda koyu yazı daha okunur */
+  [data-tema="koyu"] .panel[data-arac] .ikincil-btn.dolu { color: #0f1418; }
+
+  /* Dönen çember yerine kayan ilerleme çubuğu */
+  .ilerleme { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ilerleme::before { display: none; }
+  .ilerleme::after {
+    content: ""; height: 8px; border-radius: 999px; background-color: var(--cizgi);
+    background-image: linear-gradient(90deg, transparent 0%, var(--r, var(--vurgu)) 30%, var(--r, var(--vurgu)) 70%, transparent 100%);
+    background-size: 45% 100%; background-repeat: no-repeat; animation: kayan 1.2s ease-in-out infinite;
+  }
+  @keyframes kayan { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+
+  /* Link balonları da aynı yaylanan hareketi yapsın */
+  .balon { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), border-color .2s, color .2s, box-shadow .3s; }
+  @media (hover: hover) {
+    .balon:hover { transform: translateY(-3px); box-shadow: 0 10px 20px -12px var(--vurgu); }
+  }
+  .balon:active { transform: scale(.97); transition-duration: .1s; }
+
+  /* Sağ altta tema değiştirme balonu (soldaki kilidin eşi) */
+  .tema-btn {
+    position: fixed; z-index: 10;
+    right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom));
+    width: 42px; height: 42px; border-radius: 50%; padding: 0; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--kart); border: 1px solid var(--cizgi); box-shadow: 0 2px 8px rgba(16,24,40,.12);
+    font-size: 1.05rem; opacity: .85; transition: opacity .15s, transform .35s cubic-bezier(.34, 1.56, .64, 1), border-color .15s;
+  }
+  .tema-btn:hover { opacity: 1; border-color: var(--vurgu); transform: rotate(-15deg) scale(1.06); }
+  .tema-btn:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arac, .arac i, .arac::after, .balon, .ana-btn { transition: none !important; }
+    .ilerleme::after { animation-duration: 3s; }
+  }
+
+  [hidden] { display: none !important; }
+  @media (max-width: 330px) { .araclar { grid-template-columns: 1fr; } }
+  /* Dar telefonlar: başlık tek satırda kalsın, durum yazısı gerekirse iki satıra insin */
+  @media (max-width: 520px) {
+    .bant { padding: 8px 8px 8px 14px; border-radius: 14px; gap: 8px; }
+    .bant h1 { font-size: 1.08rem; }
+    .durum { font-size: .72rem; gap: 6px; white-space: normal; text-align: right; line-height: 1.2; }
+    .bant .durum-kedi { width: 28px; height: 28px; }
+    .arac { padding: 13px; min-height: 104px; }
+    .arac i { width: 38px; height: 38px; font-size: 1.2rem; border-radius: 11px; margin-bottom: 6px; }
+    .arac span { font-size: .78rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="bant">
+    <h1>HEM PDF Araçları</h1>
+    <span class="durum" id="durum" data-d="bilinmiyor" role="status">
+      <span class="durum-kedi"><img id="durum-kedi" src="img/kedi-kontrol.webp" alt="" width="40" height="40"></span>
+      <span id="durum-yazi">Sunucu kontrol ediliyor</span>
+    </span>
+  </header>
+
+  <section id="ana-sayfa">
+    <div class="araclar">
+      <button class="arac" data-arac="office"><i>📄</i><b>Office → PDF</b><span>Word, PowerPoint, Excel</span></button>
+      <button class="arac" data-arac="sikistir"><i>🗜️</i><b>PDF Sıkıştır</b><span>Dosya boyutunu küçült</span></button>
+      <button class="arac" data-arac="birlestir"><i>📚</i><b>PDF Birleştir</b><span>Birden çok PDF'i tek dosya yap</span></button>
+      <button class="arac" data-arac="resim-pdf"><i>🖼️</i><b>Resim → PDF</b><span>Fotoğrafları PDF yap</span></button>
+      <button class="arac" data-arac="pdf-resim"><i>🧩</i><b>PDF → Resim</b><span>Sayfaları JPG olarak al</span></button>
+    </div>
+  </section>
+
+  <section id="arac-sayfasi" class="panel" hidden>
+    <button class="geri">‹ Tüm araçlar</button>
+    <h2 class="arac-basligi"><i id="arac-ikon" aria-hidden="true"></i><span id="arac-baslik"></span></h2>
+    <p class="aciklama" id="arac-aciklama"></p>
+
+    <div class="birak" id="birak">
+      <input type="file" id="dosya-girdi" aria-label="Dosya seç">
+      <strong id="birak-yazi">Dosya seç</strong>
+      <span>veya buraya sürükle</span>
+    </div>
+    <ul class="liste" id="liste"></ul>
+
+    <div class="secenekler" id="seviye" hidden>
+      <label><input type="radio" name="seviye" value="dusuk"><span><b>Az sıkıştır</b><small>En yüksek kalite, boyut biraz küçülür</small></span></label>
+      <label><input type="radio" name="seviye" value="orta" checked><span><b>Önerilen</b><small>Ekranda net, boyut belirgin küçülür</small></span></label>
+      <label><input type="radio" name="seviye" value="yuksek"><span><b>En küçük boyut</b><small>Resimler bulanıklaşabilir</small></span></label>
+    </div>
+
+    <button class="ana-btn" id="baslat" disabled>Dönüştür</button>
+    <div class="ilerleme" id="ilerleme" hidden></div>
+    <div class="hata" id="hata" role="alert" hidden></div>
+    <div class="sonuc" id="sonuc" hidden>
+      <div class="sonuc-ust">
+        <img class="onay-kedi" src="img/kedi-hazir.webp" alt="Tamamlandı" width="52" height="52">
+        <p id="sonuc-yazi"></p>
+      </div>
+      <div class="butonlar">
+        <a class="ikincil-btn dolu" id="indir" download>İndir</a>
+        <button class="ikincil-btn" id="paylas" hidden>Paylaş / Kaydet</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="oneri-sayfasi" class="panel" hidden>
+    <button class="geri">‹ Tüm araçlar</button>
+    <h2>Geri Bildirim</h2>
+    <p class="aciklama">Mesajınız <b>tamamen anonimdir</b>: adınız, e-postanız veya IP adresiniz kaydedilmez. Sadece yazdığınız metin iletilir.</p>
+    <form id="oneri-form" novalidate>
+      <label class="gizli-alan" aria-hidden="true">Web sitesi <input type="text" id="oneri-web" tabindex="-1" autocomplete="off"></label>
+      <textarea id="oneri-metin" maxlength="2000" rows="6" placeholder="Mesajınızı yazın…" aria-label="Mesajınız"></textarea>
+      <div class="sayac"><span id="oneri-sayac">0</span>/2000</div>
+      <button class="ana-btn" id="oneri-gonder" type="submit" disabled>Gönder</button>
+    </form>
+    <div class="ilerleme" id="oneri-ilerleme" hidden></div>
+    <div class="hata" id="oneri-hata" role="alert" hidden></div>
+    <div class="sonuc" id="oneri-tamam" hidden><p>Teşekkürler, mesajınız iletildi. 🙏</p></div>
+  </section>
+
+  <footer>
+    <div class="baglantilar">
+      <a class="balon" href="https://drive.proton.me/urls/45K2PTS230#OJ3q7NLgEtPY" target="_blank" rel="noopener noreferrer">📁 Proton İndirme Linki</a>
+      <a class="balon" href="https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e" target="_blank" rel="noopener noreferrer">📓 Notion İndirme Linki</a>
+    </div>
+    <!-- Geri bildirim balonu. Gizlemek için alttaki div'e "hidden" ekleyin. -->
+    <div class="baglantilar ikinci-satir">
+      <a class="balon kucuk" href="#oneri" id="oneri-ac">💬 Geri Bildirim</a>
+    </div>
+    <p class="not">Dosyalar işlendikten hemen sonra sunucudan silinir. Birleştirme ve resim → PDF tamamen telefonunuzda yapılır.</p>
+  </footer>
+</main>
+<p class="imza">pjs</p>
+<a class="kilit" href="yonetim.html" aria-label="Kullanıcı girişi" title="Kullanıcı girişi">🔒</a>
+<button class="tema-btn" id="tema-btn" type="button" aria-label="Temayı değiştir" title="Temayı değiştir">🌙</button>
+
+<script src="config.js"></script>
+<script src="vendor/pdf-lib.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
