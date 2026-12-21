@@ -10,6 +10,8 @@ Uç noktalar:
   DELETE /mesajlar/{id}     -> bir mesajı siler (yönetici şifresiyle)
   POST /bakim               -> bakım modunu açar/kapatır (yönetici şifresiyle)
   POST /linkler             -> ana sayfadaki indirme linklerini değiştirir (yönetici şifresiyle)
+  POST /yazilar             -> ana sayfanın altında dönen yazıları değiştirir (yönetici şifresiyle)
+  POST /baslik              -> ana sayfanın üstündeki başlığı değiştirir (yönetici şifresiyle)
 """
 
 import asyncio
@@ -178,14 +180,25 @@ VARSAYILAN_LINKLER = [
     {"ad": "📓 Notion İndirme Linki", "adres": "https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e"},
 ]
 LINK_EN_FAZLA = 8
+# Ana sayfanın altında iki saatte bir sırayla değişen yazılar (index.html'deki yedeklerle aynı)
+VARSAYILAN_YAZILAR = [
+    "Sanma şâhım / herkesi sen / sâdıkâne / yâr olur\nHerkesi sen / dost mu sandın / belki ol / ağyâr olur\n"
+    "Sâdıkâne / belki ol / bu âlemde / dildâr olur\nYâr olur / ağyâr olur / dildâr olur / serdâr olur",
+    "Aman, kendini asmış yüz kiloluk bir zenci,\nÜstelik gece inmiş, ses gelmiyor kümesten;\n"
+    "Ben olsam utanırım, bu ne biçim öğrenci?\nHem dersini bilmiyor, hem de şişman herkesten.",
+]
+YAZI_EN_FAZLA = 50
+VARSAYILAN_BASLIK = "HEM PDF Araçları"
+_baslik: str | None = None
 _bakim = False
 _linkler: list[dict] | None = None  # None: veritabanından henüz okunamadı
+_yazilar: list[str] | None = None
 _ayar_kilidi = threading.Lock()
 _ayar_denendi = threading.Event()  # açılışta veritabanına en az bir kez bakıldı
 
 
 def _ayarlari_oku() -> None:
-    global _bakim, _linkler
+    global _bakim, _linkler, _yazilar, _baslik
     with _ayar_kilidi:
         if _linkler is not None:
             return
@@ -193,6 +206,8 @@ def _ayarlari_oku() -> None:
             tablo_olustur(b)
             ayar = dict(b.execute("SELECT anahtar, deger FROM ayarlar").fetchall())
         _bakim = ayar.get("bakim") == "1"
+        _yazilar = json.loads(ayar["yazilar"]) if "yazilar" in ayar else VARSAYILAN_YAZILAR
+        _baslik = ayar.get("baslik", VARSAYILAN_BASLIK)
         _linkler = json.loads(ayar["linkler"]) if "linkler" in ayar else VARSAYILAN_LINKLER
 
 
@@ -218,6 +233,20 @@ def _linkleri_yaz(linkler: list[dict]) -> None:
     _ayarlari_oku()
     _ayar_yaz("linkler", json.dumps(linkler, ensure_ascii=False))
     _linkler = linkler
+
+
+def _yazilari_yaz(yazilar: list[str]) -> None:
+    global _yazilar
+    _ayarlari_oku()
+    _ayar_yaz("yazilar", json.dumps(yazilar, ensure_ascii=False))
+    _yazilar = yazilar
+
+
+def _baslik_yaz(baslik: str) -> None:
+    global _baslik
+    _ayarlari_oku()
+    _ayar_yaz("baslik", baslik)
+    _baslik = baslik
 
 
 @app.on_event("startup")
@@ -255,7 +284,7 @@ async def saglik() -> dict:
         await asyncio.to_thread(_ayar_denendi.wait, 4)
     return {
         "ok": True, "kod_gerekli": bool(ACCESS_CODE), "max_mb": MAX_MB,
-        "bakim": _bakim, "linkler": _linkler,
+        "bakim": _bakim, "linkler": _linkler, "yazilar": _yazilar, "baslik": _baslik,
     }
 
 
@@ -540,6 +569,46 @@ async def linkleri_ayarla(
         temiz.append({"ad": ad, "adres": adres})
     await asyncio.to_thread(_linkleri_yaz, temiz)
     return {"linkler": _linkler}
+
+
+class YaziListesi(BaseModel):
+    yazilar: list[str]
+
+
+@app.post("/yazilar")
+async def yazilari_ayarla(
+    veri: YaziListesi,
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
+    # Satır sonlarını düzelt, satırların sağındaki boşlukları ve boş yazıları at
+    temiz = ["\n".join(s.rstrip() for s in y.replace("\r\n", "\n").strip().split("\n")) for y in veri.yazilar]
+    temiz = [y for y in temiz if y]
+    if len(temiz) > YAZI_EN_FAZLA:
+        raise HTTPException(400, f"En fazla {YAZI_EN_FAZLA} yazı eklenebilir.")
+    if any(len(y) > 600 or y.count("\n") > 9 for y in temiz):
+        raise HTTPException(400, "Her yazı en fazla 600 karakter ve 10 satır olabilir.")
+    await asyncio.to_thread(_yazilari_yaz, temiz)
+    return {"yazilar": _yazilar}
+
+
+class BaslikAyari(BaseModel):
+    baslik: str
+
+
+@app.post("/baslik")
+async def baslik_ayarla(
+    veri: BaslikAyari,
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
+    baslik = " ".join(veri.baslik.split())  # satır sonu ve fazla boşluk olmasın
+    if not 1 <= len(baslik) <= 40:
+        raise HTTPException(400, "Başlık 1-40 karakter olmalı.")
+    await asyncio.to_thread(_baslik_yaz, baslik)
+    return {"baslik": _baslik}
 
 
 @app.delete("/mesajlar/{mesaj_id}")
