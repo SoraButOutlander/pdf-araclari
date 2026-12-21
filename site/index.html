@@ -161,7 +161,8 @@
   .baglantilar.ikinci-satir { margin-top: 10px; }
   /* İndirme linkleri yan yana; dar ekranda yazı balonun içinde alta iner */
   #linkler { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); max-width: 480px; margin-inline: auto; }
-  #linkler .balon { justify-content: center; text-align: center; }
+  #linkler .balon { justify-content: center; text-align: center; gap: 10px; }
+  #linkler .balon svg { width: 24px; height: 24px; flex: none; }
   .baglantilar + .not { margin-top: 16px; }
   /* "pjs" içeriğin altında kalan boş alanın tam ortasında dursun */
   body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
