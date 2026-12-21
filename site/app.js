@@ -3,6 +3,25 @@
 const API = ((window.APP_CONFIG && window.APP_CONFIG.API_URL) || "").replace(/\/+$/, "");
 const $ = (s) => document.querySelector(s);
 
+// ---------- Alttaki yazılar (panelden düzenlenir) ----------
+// İki saatte bir sırayla değişir; saat herkeste aynı olduğu için herkes aynı anda aynısını görür.
+function yaziSec() {
+  const s = document.querySelectorAll("#yazilar .siir");
+  const n = Math.floor(Date.now() / 7200000) % (s.length || 1);
+  s.forEach((p, i) => { p.hidden = i !== n; });
+}
+function yazilariCiz(liste) {
+  $("#yazilar").replaceChildren(...liste.filter((y) => typeof y === "string").map((y) => {
+    const p = document.createElement("p"); p.className = "not siir"; p.textContent = y; return p;
+  }));
+  yaziSec();
+}
+// Baştaki başlık da panelden değişir; sunucu cevap verene kadar en son bilineni göster
+function basligiYaz(b) { if (typeof b === "string" && b) $("#site-baslik").textContent = b; }
+basligiYaz(localStorage.getItem("baslik"));
+yaziSec(); // index.html'deki yedekler
+try { const y = JSON.parse(localStorage.getItem("yazilar")); if (Array.isArray(y)) yazilariCiz(y); } catch (e) { /* yedekler kalır */ }
+
 const ARACLAR = {
   office: {
     baslik: "Word / PowerPoint / Excel → PDF",
@@ -99,6 +118,11 @@ function sunucuyuUyandir() {
           localStorage.setItem("linkler", JSON.stringify(bilgi.linkler));
           linkleriCiz(bilgi.linkler);
         }
+        if (typeof bilgi.baslik === "string") { localStorage.setItem("baslik", bilgi.baslik); basligiYaz(bilgi.baslik); }
+        if (Array.isArray(bilgi.yazilar)) {
+          localStorage.setItem("yazilar", JSON.stringify(bilgi.yazilar));
+          yazilariCiz(bilgi.yazilar);
+        }
         return bilgi;
       } catch (e) {
         if (ilk) durumYaz("uyaniyor", "Sunucu uyanıyor (~1 dk)"); //  : "1" ile "dk" ayrı satıra düşmesin
@@ -116,11 +140,24 @@ function sunucuyuUyandir() {
 function linkleriCiz(linkler) {
   $("#linkler").replaceChildren(...linkler.filter((l) => /^https?:\/\//i.test(l.adres)).map((l) => {
     const a = document.createElement("a");
-    a.className = "balon"; a.href = l.adres; a.textContent = l.ad;
+    a.className = "balon"; a.href = l.adres;
+    a.textContent = l.ad.replace(/^(\p{Extended_Pictographic}\uFE0F?\s*)+/u, "") || l.ad; // baştaki emoji düğmede görünmesin
     a.target = "_blank"; a.rel = "noopener noreferrer";
+    logoEkle(a);
     return a;
   }));
 }
+
+// Bilinen sitelerin logosu adresine göre başa eklenir (logolar: simple-icons, CC0)
+const LOGOLAR = [
+  [/^https?:\/\/([^/]+\.)?proton\.me(\/|$)/i, '<svg width="16" height="16" viewBox="0 0 24 24" fill="#6d4aff" aria-hidden="true"><path d="M2.474 17.75V24h4.401v-5.979c0-.582.232-1.14.645-1.551a2.204 2.204 0 0 1 1.556-.643h4.513a7.955 7.955 0 0 0 5.612-2.318 7.907 7.907 0 0 0 2.325-5.595 7.91 7.91 0 0 0-2.325-5.596A7.958 7.958 0 0 0 13.587 0H2.474v7.812h4.401V4.129h6.416c.995 0 1.951.394 2.656 1.097.704.7 1.1 1.653 1.101 2.646a3.742 3.742 0 0 1-1.101 2.648 3.766 3.766 0 0 1-2.656 1.097H8.627a6.158 6.158 0 0 0-4.352 1.795 6.133 6.133 0 0 0-1.801 4.338Z"/></svg>'],
+  [/^https?:\/\/([^/]+\.)?notion\.(site|so)(\/|$)/i, '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/></svg>'],
+];
+function logoEkle(a) {
+  const logo = LOGOLAR.find(([desen]) => desen.test(a.getAttribute("href")));
+  if (logo) a.insertAdjacentHTML("afterbegin", logo[1]); // sabit SVG, dışarıdan veri değil
+}
+document.querySelectorAll("#linkler a").forEach(logoEkle); // sayfadaki yedek linkler
 
 // ---------- Bakım modu ----------
 // Yönetici panelden açar. Panelden giriş yapmış sekmede site açık kalır ki yenilikler denenebilsin;
@@ -341,7 +378,7 @@ function aracAc(anahtar, gecmiseEkle = true) {
   // Araç sayfası, ana sayfadaki kartın rengini ve simgesini alsın
   $("#arac-sayfasi").dataset.arac = anahtar;
   const kartIkonu = document.querySelector(`.arac[data-arac="${anahtar}"] i`);
-  $("#arac-ikon").textContent = kartIkonu ? kartIkonu.textContent : "";
+  $("#arac-ikon").innerHTML = kartIkonu ? kartIkonu.innerHTML : ""; // sayfadaki sabit SVG, dışarıdan veri değil
   $("#arac-aciklama").textContent = a.aciklama;
   const girdi = $("#dosya-girdi");
   girdi.accept = a.kabul;
@@ -530,16 +567,6 @@ function sonucGoster(blob, ad, aciklama, paylasilacak) {
   $("#paylas").hidden = !paylasilabilir;
   goster($("#sonuc"));
 }
-
-// Kartların üzerindeki renkli ışık fareyi takip etsin
-document.querySelectorAll(".arac").forEach((kart) => {
-  kart.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
-    const k = kart.getBoundingClientRect();
-    kart.style.setProperty("--mx", (e.clientX - k.left) + "px");
-    kart.style.setProperty("--my", (e.clientY - k.top) + "px");
-  });
-});
 
 // Seçilen dosyaları sunucuda işler. Biten her dosya hemen indirilebilir; biri hata verirse diğerleri sürer.
 async function topluIsle(a, benim) {

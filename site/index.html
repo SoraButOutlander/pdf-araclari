@@ -46,19 +46,27 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  /* Üst kısım: açık mor kart; solda kedi, sağda site adı ve altında sunucu durumu */
+  .kapak {
+    display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center;
+    padding: 14px 16px; margin-bottom: 16px; border-radius: 16px;
+    background: var(--vurgu-acik); border: 1px solid color-mix(in srgb, var(--vurgu) 25%, transparent);
+  }
+  .kapak .durum-kedi { grid-row: span 2; width: 52px; height: 52px; border-width: 3px; }
+  .kapak h1 { font-size: 1.25rem; font-weight: 600; color: var(--vurgu); align-self: end; }
+  .kapak .durum { font-size: .85rem; align-self: start; white-space: normal; }
+  .kapak .durum::before { display: block; }
+  /* Kedinin halkası durumu gösterir; yanındaki nokta ve yazı da aynı bilgiyi verir (sadece renge güvenilmez) */
+  .kapak:has(#durum[data-d="hazir"]) .durum-kedi { border-color: #12b76a; }
+  .kapak:has(#durum[data-d="uyaniyor"]) .durum-kedi { border-color: #f79009; animation: nabiz 1s infinite alternate; }
+  /* Siyah giyinmiş kedi resminde beyaz çerçeve var: yakınlaştırıp sadece kediyi göster */
+  .kapak:has(#durum[data-d="uyaniyor"]) .durum-kedi img { transform: scale(1.55); transform-origin: 49% 52%; }
+  .kapak:has(#durum[data-d="hata"]) .durum-kedi { border-color: var(--hata); }
   h1 { font-size: 1.4rem; margin: 0; letter-spacing: -.01em; }
   .durum { font-size: .8rem; color: var(--soluk); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
   .durum::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--soluk); }
-  /* Kedi görünürken noktaya gerek yok; hata durumunda kedi gizlenir, kırmızı nokta görünür */
-  .durum:not([data-d="hata"])::before { display: none; }
-  .durum[data-d="hata"] .durum-kedi { display: none; }
   .durum-kedi { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; border: 2px solid var(--cizgi); flex: none; display: block; }
   .durum-kedi img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  /* Siyah giyinmiş kedi resminde beyaz çerçeve var: yakınlaştırıp sadece kediyi göster */
-  .durum[data-d="uyaniyor"] .durum-kedi img { transform: scale(1.55); transform-origin: 49% 52%; }
-  .durum[data-d="hazir"] .durum-kedi { border-color: #12b76a; }
-  .durum[data-d="uyaniyor"] .durum-kedi { border-color: #f79009; animation: nabiz 1s infinite alternate; }
   .durum[data-d="hazir"]::before { background: #12b76a; }
   .durum[data-d="uyaniyor"]::before { background: #f79009; animation: nabiz 1s infinite alternate; }
   .durum[data-d="hata"]::before { background: var(--hata); }
@@ -71,22 +79,20 @@
     display: flex; flex-direction: column; gap: 4px; min-height: 96px;
   }
   .arac:hover { border-color: var(--vurgu); }
-  /* Tek sayıda araç varsa son kart alt satırda ortada dursun */
-  @media (min-width: 331px) {
-    .arac:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); }
-  }
+  /* Tek kalan son kart: diğerleriyle aynı genişlikte, satırın ortasında */
+  .arac:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 6px); }
   .arac:focus-visible, button:focus-visible, .birak:focus-within { outline: 3px solid var(--vurgu); outline-offset: 2px; }
   .arac b { font-size: .98rem; }
   .arac span { font-size: .82rem; color: var(--soluk); }
   .arac i { font-style: normal; font-size: 1.3rem; }
 
   .panel { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; padding: 18px; box-shadow: var(--golge); }
-  .geri { background: none; border: 0; color: var(--vurgu); font: inherit; padding: 6px 0; margin-bottom: 8px; cursor: pointer; font-weight: 600; }
+  .geri { background: none; border: 0; color: var(--vurgu); font: inherit; min-height: 44px; padding: 0; margin-bottom: 8px; cursor: pointer; font-weight: 600; }
   h2 { font-size: 1.15rem; margin: 0 0 4px; }
   .aciklama { color: var(--soluk); font-size: .9rem; margin: 0 0 16px; }
 
   .birak {
-    position: relative; border: 2px dashed var(--cizgi); border-radius: 14px; padding: 26px 16px;
+    position: relative; border: 2px dashed var(--cizgi); border-radius: 12px; padding: 24px 16px;
     text-align: center; color: var(--soluk); transition: border-color .15s, background .15s;
   }
   .birak.uzerinde { border-color: var(--vurgu); background: var(--vurgu-acik); }
@@ -100,11 +106,14 @@
   .liste { grid-template-columns: minmax(0, 1fr); } /* uzun dosya adı satırı taşırmasın */
   .liste li { flex-wrap: wrap; }
   .liste .ad { flex: 1 1 90px; min-width: 0; }
-  .liste li[data-durum="tamam"] .ad::before { content: "✓ "; color: #12b76a; font-weight: 700; }
+  .liste li[data-durum="tamam"] .ad::before { content: "✓ "; color: #12b76a; font-weight: 600; }
   .liste li[data-durum="hata"] { border-color: var(--hata); }
   .satir-indir { color: var(--r, var(--vurgu)); font-weight: 600; padding: 5px 6px; }
   .satir-hata { order: 1; flex-basis: 100%; color: var(--hata); font-size: .82rem; }
-  .kucuk-btn { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font: inherit; }
+  .kucuk-btn { position: relative; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font: inherit; }
+  /* Küçük düğme ve İndir linki görünüşte küçük kalır ama dokunma alanı 44px olur */
+  .kucuk-btn::after, .satir-indir::after { content: ""; position: absolute; inset: -6px; }
+  .satir-indir { position: relative; }
   .kucuk-btn:disabled { opacity: .3; cursor: default; }
 
   .secenekler { margin-top: 16px; display: grid; gap: 8px; }
@@ -114,7 +123,7 @@
 
   .ana-btn {
     width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 12px;
-    background: var(--vurgu); color: var(--vurgu-yazi); font: inherit; font-weight: 700; font-size: 1rem; cursor: pointer;
+    background: var(--vurgu); color: var(--vurgu-yazi); font: inherit; font-weight: 600; font-size: 1rem; cursor: pointer;
   }
   .ana-btn:disabled { opacity: .45; cursor: not-allowed; }
   .ikincil-btn { display: inline-flex; justify-content: center; align-items: center; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--vurgu); color: var(--vurgu); background: transparent; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; flex: 1; }
@@ -135,7 +144,10 @@
   @media (prefers-reduced-motion: reduce) { .onay-kedi { animation: none; } }
   .sonuc .butonlar { display: flex; gap: 8px; flex-wrap: wrap; }
   .hata { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--hata-acik); color: var(--hata); font-size: .92rem; }
-  .not { color: var(--soluk); font-size: .8rem; text-align: center; margin-top: 28px; }
+  .not { color: var(--soluk); font-size: .8rem; line-height: 1.6; text-align: center; margin-top: 28px; }
+  /* Alttaki yazı: dar ekranda yazı ekrana göre küçülür */
+  /* pre-line: panelden gelen satır sonları korunur, çok uzun satır gerekirse alta iner */
+  .siir { white-space: pre-line; font-size: clamp(.75rem, 3.6vw, .8rem); overflow-wrap: anywhere; }
   .secenekler-yan { grid-template-columns: 1fr 1fr; margin: 0 0 12px; }
   .secenekler-yan label { justify-content: center; }
   .gizli-alan { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
@@ -153,90 +165,41 @@
   main { flex: 0 0 auto; width: 100%; padding-bottom: 0; }
   .imza {
     flex: 1 0 auto; display: flex; align-items: center; justify-content: center;
-    color: var(--soluk); opacity: .7; font-size: .75rem; letter-spacing: .08em; margin: 0; padding: 24px 0;
+    color: var(--soluk); font-size: .75rem; letter-spacing: .08em; margin: 0; padding: 24px 0;
   }
   /* Sol altta, sayfa kaydırılınca da yerinde duran yönetici girişi balonu */
   .kilit {
     position: fixed; z-index: 10;
     left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom));
-    width: 42px; height: 42px; border-radius: 50%;
+    width: 44px; height: 44px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     background: var(--kart); border: 1px solid var(--cizgi); box-shadow: 0 2px 8px rgba(16,24,40,.12);
-    font-size: 1.05rem; text-decoration: none; opacity: .85; transition: opacity .15s, transform .15s, border-color .15s;
+    color: var(--soluk); text-decoration: none; transition: color .15s ease-out, border-color .15s ease-out;
   }
-  .kilit:hover { opacity: 1; transform: scale(1.06); border-color: var(--vurgu); }
+  .kilit:hover { color: var(--yazi); border-color: var(--vurgu); }
   .kilit:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
   .balon {
-    display: inline-flex; align-items: center; gap: 7px; padding: 10px 18px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px;
     background: var(--kart); border: 1px solid var(--cizgi); color: var(--yazi); text-decoration: none;
-    font-size: .92rem; font-weight: 600; box-shadow: var(--golge);
+    font-size: .92rem; font-weight: 500;
   }
   .balon:hover { border-color: var(--vurgu); color: var(--vurgu); }
-  /* Geri bildirim balonu: indirme linklerinden biraz (%15) küçük */
-  .balon.kucuk { padding: 8.5px 15px; gap: 6px; font-size: .8rem; }
+  /* Geri bildirim: indirme linklerinden küçük ve soluk */
+  .balon.kucuk { min-height: 44px; padding: 8px 16px; font-size: .8rem; color: var(--soluk); border-radius: 10px; }
   .balon:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
-  /* ================= Renkli görünüm ================= */
-  /* Üst başlık bandı: küçük ve sade */
-  .bant {
-    border-radius: 16px; padding: 10px 12px 10px 18px; margin-bottom: 16px;
-    background: linear-gradient(135deg, #6d28d9, #4c1d95); color: #fff;
-    box-shadow: 0 6px 18px -12px rgba(109, 40, 217, .8);
-  }
-  .bant h1 { font-size: 1.2rem; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
-  .bant .durum {
-    color: #fff; background: rgba(255,255,255,.14);
-    padding: 3px 12px 3px 3px; border-radius: 999px;
-  }
-  .bant .durum-kedi { width: 32px; height: 32px; }
-  .bant .durum-kedi { border-color: rgba(255,255,255,.6); }
-  .bant .durum[data-d="hazir"] .durum-kedi { border-color: #4ade80; }
-  .bant .durum[data-d="uyaniyor"] .durum-kedi { border-color: #fbbf24; }
-
-  /* Araç kartları: her birinin kendi rengi */
-  [data-arac="office"]    { --r: #2563eb; --ra: rgba(37, 99, 235, .13); }
-  [data-arac="sikistir"]  { --r: #ea580c; --ra: rgba(234, 88, 12, .13); }
-  [data-arac="birlestir"] { --r: #7c3aed; --ra: rgba(124, 58, 237, .13); }
-  [data-arac="resim-pdf"] { --r: #16a34a; --ra: rgba(22, 163, 74, .13); }
-  [data-arac="pdf-resim"] { --r: #db2777; --ra: rgba(219, 39, 119, .13); }
-  [data-tema="koyu"] [data-arac="office"]    { --r: #60a5fa; --ra: rgba(96, 165, 250, .16); }
-  [data-tema="koyu"] [data-arac="sikistir"]  { --r: #fb923c; --ra: rgba(251, 146, 60, .16); }
-  [data-tema="koyu"] [data-arac="birlestir"] { --r: #a78bfa; --ra: rgba(167, 139, 250, .16); }
-  [data-tema="koyu"] [data-arac="resim-pdf"] { --r: #4ade80; --ra: rgba(74, 222, 128, .16); }
-  [data-tema="koyu"] [data-arac="pdf-resim"] { --r: #f472b6; --ra: rgba(244, 114, 182, .16); }
-  /* Kartlar sade: renk sadece simge kutusunda ve üzerine gelince görünür */
+  /* Araç kartları: tek vurgu rengi, üzerine gelince sadece kenar rengi değişir */
   .araclar { gap: 12px; }
   .arac {
-    --yay: cubic-bezier(.34, 1.56, .64, 1); /* hafif "yaylanan" hareket */
-    position: relative; overflow: hidden; border-radius: 16px; padding: 15px; gap: 2px; min-height: 112px;
-    background: var(--kart); isolation: isolate;
-    transition: transform .35s var(--yay), box-shadow .3s ease, border-color .25s ease;
-  }
-  /* Fareyi takip eden yumuşak renkli ışık (konumu app.js verir) */
-  .arac::before {
-    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
-    background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--ra), transparent 70%);
-    transition: opacity .3s ease;
+    border-radius: 16px; padding: 16px; gap: 2px; min-height: 112px;
+    transition: transform .1s ease-out, border-color .15s ease-out;
   }
   .arac i {
-    width: 42px; height: 42px; border-radius: 12px; background: var(--ra); display: grid; place-items: center;
-    font-size: 1.3rem; margin-bottom: 8px; transition: transform .45s var(--yay), background .25s;
+    width: 40px; height: 40px; border-radius: 10px; background: var(--vurgu-acik); color: var(--vurgu);
+    display: grid; place-items: center; margin-bottom: 8px;
   }
-  .arac b { font-size: 1rem; transition: color .25s; }
-  .arac span { transition: color .25s; }
-  .arac::after {
-    content: "→"; position: absolute; right: 15px; top: 15px; color: var(--r); font-weight: 700;
-    opacity: 0; transform: translateX(-10px); transition: opacity .25s, transform .35s var(--yay);
-  }
-  @media (hover: hover) {
-    .arac:hover { border-color: var(--r); transform: translateY(-5px); box-shadow: 0 16px 28px -16px var(--r), 0 2px 6px -2px rgba(16,24,40,.08); }
-    .arac:hover::before { opacity: 1; }
-    .arac:hover i { transform: translateY(-2px) rotate(-8deg) scale(1.14); }
-    .arac:hover b { color: var(--r); }
-    .arac:hover::after { opacity: 1; transform: none; }
-  }
-  /* Dokunmatikte basınca hafifçe içeri göçsün */
-  .arac:active { transform: scale(.97); transition-duration: .1s; }
-  .arac:focus-visible { outline-color: var(--r); }
+  .arac b { font-size: 1rem; font-weight: 600; }
+  @media (hover: hover) { .arac:hover { border-color: var(--vurgu); } }
+  .arac:active { transform: scale(.98); }
 
   /* Araç sayfası aracın rengini alır */
   .panel { border-radius: 20px; position: relative; overflow: hidden; padding-top: 22px;
@@ -244,13 +207,13 @@
   .panel[data-arac]::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--r); }
   .panel[data-arac] .geri { color: var(--r); }
   .arac-basligi { display: flex; align-items: center; gap: 10px; }
-  .arac-basligi i { font-style: normal; width: 40px; height: 40px; border-radius: 12px; background: var(--ra); display: grid; place-items: center; font-size: 1.25rem; flex: none; }
+  .arac-basligi i { font-style: normal; width: 40px; height: 40px; border-radius: 10px; background: var(--ra); color: var(--r); display: grid; place-items: center; flex: none; }
   .panel[data-arac] .birak strong { color: var(--r); }
   .panel[data-arac] .birak:hover, .panel[data-arac] .birak.uzerinde { border-color: var(--r); background: var(--ra); }
   .birak { transition: border-color .15s, background .15s; }
-  .panel[data-arac] .ana-btn { background: var(--r); color: #fff; transition: transform .15s, box-shadow .15s; }
+  .panel[data-arac] .ana-btn { background: var(--r); color: #fff; transition: transform .1s ease-out; }
   [data-tema="koyu"] .panel[data-arac] .ana-btn { color: #0f1418; }
-  .panel[data-arac] .ana-btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 12px 22px -10px var(--r); }
+  .ana-btn:not(:disabled):active { transform: scale(.98); }
   .panel[data-arac] .secenekler label:has(input:checked) { border-color: var(--r); background: var(--ra); }
   .panel[data-arac] .ikincil-btn { border-color: var(--r); color: var(--r); }
   .panel[data-arac] .ikincil-btn.dolu { background: var(--r); color: #fff; }
@@ -267,34 +230,31 @@
   }
   @keyframes kayan { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 
-  /* Link balonları da aynı yaylanan hareketi yapsın */
-  .balon { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), border-color .2s, color .2s, box-shadow .3s; }
-  @media (hover: hover) {
-    .balon:hover { transform: translateY(-3px); box-shadow: 0 10px 20px -12px var(--vurgu); }
-  }
+  .balon { transition: transform .1s ease-out, border-color .15s ease-out, color .15s ease-out; }
   .baglantilar:empty { display: none; }
   .balon { max-width: 100%; overflow-wrap: anywhere; }
-  .balon:active { transform: scale(.97); transition-duration: .1s; }
+  .balon:active { transform: scale(.98); }
 
   /* Sağ altta tema değiştirme balonu (soldaki kilidin eşi) */
   .tema-btn {
     position: fixed; z-index: 10;
     right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom));
-    width: 42px; height: 42px; border-radius: 50%; padding: 0; cursor: pointer;
+    width: 44px; height: 44px; border-radius: 50%; padding: 0; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
     background: var(--kart); border: 1px solid var(--cizgi); box-shadow: 0 2px 8px rgba(16,24,40,.12);
-    font-size: 1.05rem; opacity: .85; transition: opacity .15s, transform .35s cubic-bezier(.34, 1.56, .64, 1), border-color .15s;
+    color: var(--soluk); transition: color .15s ease-out, border-color .15s ease-out;
   }
-  .tema-btn:hover { opacity: 1; border-color: var(--vurgu); transform: rotate(-15deg) scale(1.06); }
+  .tema-btn:hover { color: var(--yazi); border-color: var(--vurgu); }
   .tema-btn:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
 
   @media (prefers-reduced-motion: reduce) {
-    .arac, .arac i, .arac::after, .balon, .ana-btn { transition: none !important; }
+    .arac, .balon, .ana-btn { transition: none !important; }
+    .durum-kedi, .durum::before { animation: none !important; }
     .ilerleme::after { animation-duration: 3s; }
   }
 
   [hidden] { display: none !important; }
-  @media (max-width: 330px) { .araclar { grid-template-columns: 1fr; } }
+  @media (max-width: 330px) { .araclar { grid-template-columns: 1fr; } .arac:last-child:nth-child(odd) { width: auto; justify-self: stretch; } }
   /* Dar telefonlar: başlık tek satırda kalsın, durum yazısı gerekirse iki satıra insin */
   @media (max-width: 520px) {
     /* Biten dosya satırı: üstte ad ve ✕, altta boyut ve İndir */
@@ -302,28 +262,15 @@
     .liste li[data-durum="tamam"] .ad { flex-basis: calc(100% - 44px); }
     .liste li[data-durum="tamam"] .boyut { order: 1; flex: 1; }
     .liste li[data-durum="tamam"] .satir-indir { order: 1; }
-    .bant { padding: 8px 8px 8px 14px; border-radius: 14px; gap: 8px; }
-    .bant h1 { font-size: 1.08rem; }
-    .durum { font-size: .72rem; gap: 6px; white-space: normal; text-align: right; line-height: 1.2; }
-    .bant .durum-kedi { width: 28px; height: 28px; }
-    .arac { padding: 13px; min-height: 104px; }
-    .arac i { width: 38px; height: 38px; font-size: 1.2rem; border-radius: 11px; margin-bottom: 6px; }
+    .arac { padding: 12px; min-height: 104px; }
+    .arac i { width: 36px; height: 36px; border-radius: 10px; }
     .arac span { font-size: .78rem; }
   }
 
   /* ===== Sade: tek vurgu rengi (turkuaz); araç renkleri sadece ana sayfadaki simge kutularında ===== */
-  .bant { box-shadow: none; }
   .arac, .panel, .balon { box-shadow: none; }
-  .arac::before { background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--vurgu-acik), transparent 70%); }
-  .arac::after { color: var(--vurgu); }
-  .arac:focus-visible { outline-color: var(--vurgu); }
-  @media (hover: hover) {
-    .arac:hover { border-color: var(--vurgu); box-shadow: 0 14px 24px -18px var(--vurgu); }
-    .arac:hover b { color: var(--vurgu); }
-  }
   .panel[data-arac] { --r: var(--vurgu); --ra: var(--vurgu-acik); }
   .panel[data-arac]::before { display: none; }
-  .panel[data-arac] .ana-btn:not(:disabled):hover { box-shadow: none; }
 
   /* Bakım modu: araçlar ve geri bildirim gizlenir, indirme linkleri kalır */
   .bakim { display: none; text-align: center; padding: 16px 16px 24px; }
@@ -333,7 +280,7 @@
   .bakimda .bakim { display: block; }
   .bakimda #ana-sayfa, .bakimda #arac-sayfasi, .bakimda #oneri-sayfasi, .bakimda .ikinci-satir, .bakimda .not { display: none; }
   .bakim-seridi {
-    margin: 0 0 12px; padding: 9px 14px; border-radius: 12px; font-size: .86rem;
+    margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; font-size: .86rem;
     background: var(--vurgu-acik); border: 1px solid var(--vurgu);
   }
   .bakim-seridi a { color: var(--vurgu); font-weight: 600; white-space: nowrap; }
@@ -341,15 +288,13 @@
 </head>
 <body>
 <main>
-  <header class="bant">
-    <h1>HEM PDF Araçları</h1>
-    <span class="durum" id="durum" data-d="bilinmiyor" role="status">
-      <span class="durum-kedi"><img id="durum-kedi" src="img/kedi-kontrol.webp" alt="" width="40" height="40"></span>
-      <span id="durum-yazi">Sunucu kontrol ediliyor</span>
-    </span>
+  <header class="kapak">
+    <span class="durum-kedi"><img id="durum-kedi" src="img/kedi-kontrol.webp" alt="" width="52" height="52"></span>
+    <h1 id="site-baslik">HEM PDF Araçları</h1>
+    <span class="durum" id="durum" data-d="bilinmiyor" role="status"><span id="durum-yazi">Sunucu kontrol ediliyor</span></span>
   </header>
 
-  <p class="bakim-seridi" id="bakim-seridi" hidden>🛠️ Bakım modu açık. Siteyi şu an sadece sen görüyorsun. <a href="yonetim.html">Panele git</a></p>
+  <p class="bakim-seridi" id="bakim-seridi" hidden>Bakım modu açık. Siteyi şu an sadece sen görüyorsun. <a href="yonetim.html">Panele git</a></p>
 
   <section class="panel bakim">
     <img src="img/bakim.jpg" alt="" width="480" height="267">
@@ -360,11 +305,12 @@
 
   <section id="ana-sayfa">
     <div class="araclar">
-      <button class="arac" data-arac="office"><i>📄</i><b>Office → PDF</b><span>Word, PowerPoint, Excel</span></button>
-      <button class="arac" data-arac="sikistir"><i>🗜️</i><b>PDF Sıkıştır</b><span>Dosya boyutunu küçült</span></button>
-      <button class="arac" data-arac="birlestir"><i>📚</i><b>PDF Birleştir</b><span>Birden çok PDF'i tek dosya yap</span></button>
-      <button class="arac" data-arac="resim-pdf"><i>🖼️</i><b>Resim → PDF</b><span>Fotoğrafları PDF yap</span></button>
-      <button class="arac" data-arac="pdf-resim"><i>🧩</i><b>PDF → Resim</b><span>Sayfaları JPG olarak al</span></button>
+      <!-- Simgeler: lucide çizgi simgeleri -->
+      <button class="arac" data-arac="office"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg></i><b>Office → PDF</b><span>Word, PowerPoint, Excel</span></button>
+      <button class="arac" data-arac="sikistir"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg></i><b>PDF Sıkıştır</b><span>Dosya boyutunu küçült</span></button>
+      <button class="arac" data-arac="birlestir"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></i><b>PDF Birleştir</b><span>Birden çok PDF'i tek dosya yap</span></button>
+      <button class="arac" data-arac="resim-pdf"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg></i><b>Resim → PDF</b><span>Fotoğrafları PDF yap</span></button>
+      <button class="arac" data-arac="pdf-resim"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.3-1.3a2.41 2.41 0 0 0-3.4 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/></svg></i><b>PDF → Resim</b><span>Sayfaları JPG olarak al</span></button>
     </div>
   </section>
 
@@ -403,7 +349,7 @@
 
   <section id="oneri-sayfasi" class="panel" hidden>
     <button class="geri">‹ Tüm araçlar</button>
-    <h2>Geri Bildirim</h2>
+    <h2>Geri bildirim</h2>
     <p class="aciklama">Mesajınız <b>tamamen anonimdir</b>: adınız, e-postanız veya IP adresiniz kaydedilmez. Sadece yazdığınız metin iletilir.</p>
     <form id="oneri-form" novalidate>
       <label class="gizli-alan" aria-hidden="true">Web sitesi <input type="text" id="oneri-web" tabindex="-1" autocomplete="off"></label>
@@ -413,25 +359,29 @@
     </form>
     <div class="ilerleme" id="oneri-ilerleme" hidden></div>
     <div class="hata" id="oneri-hata" role="alert" hidden></div>
-    <div class="sonuc" id="oneri-tamam" hidden><p>Teşekkürler, mesajınız iletildi. 🙏</p></div>
+    <div class="sonuc" id="oneri-tamam" hidden><p>Teşekkürler, mesajınız iletildi.</p></div>
   </section>
 
   <footer>
     <!-- Bu linkler admin panelinden düzenlenir; buradakiler sunucu cevap verene kadar görünen yedektir. -->
     <div class="baglantilar" id="linkler">
-      <a class="balon" href="https://drive.proton.me/urls/45K2PTS230#OJ3q7NLgEtPY" target="_blank" rel="noopener noreferrer">📁 Proton İndirme Linki</a>
-      <a class="balon" href="https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e" target="_blank" rel="noopener noreferrer">📓 Notion İndirme Linki</a>
+      <a class="balon" href="https://drive.proton.me/urls/45K2PTS230#OJ3q7NLgEtPY" target="_blank" rel="noopener noreferrer">Proton İndirme Linki</a>
+      <a class="balon" href="https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e" target="_blank" rel="noopener noreferrer">Notion İndirme Linki</a>
     </div>
     <!-- Geri bildirim balonu. Gizlemek için alttaki div'e "hidden" ekleyin. -->
     <div class="baglantilar ikinci-satir">
-      <a class="balon kucuk" href="#oneri" id="oneri-ac">💬 Geri Bildirim</a>
+      <a class="balon kucuk" href="#oneri" id="oneri-ac">Geri bildirim</a>
     </div>
-    <p class="not">Dosyalar işlendikten hemen sonra sunucudan silinir. Birleştirme ve resim → PDF tamamen telefonunuzda yapılır.</p>
+    <!-- Bu yazılar admin panelinden düzenlenir; buradakiler sunucu cevap verene kadar görünen yedektir. -->
+    <div id="yazilar">
+    <p class="not siir">Sanma şâhım / herkesi sen / sâdıkâne / yâr olur<br>Herkesi sen / dost mu sandın / belki ol / ağyâr olur<br>Sâdıkâne / belki ol / bu âlemde / dildâr olur<br>Yâr olur / ağyâr olur / dildâr olur / serdâr olur</p>
+    <p class="not siir" hidden>Aman, kendini asmış yüz kiloluk bir zenci,<br>Üstelik gece inmiş, ses gelmiyor kümesten;<br>Ben olsam utanırım, bu ne biçim öğrenci?<br>Hem dersini bilmiyor, hem de şişman herkesten.</p>
+    </div>
   </footer>
 </main>
 <p class="imza">pjs</p>
-<a class="kilit" href="yonetim.html" aria-label="Kullanıcı girişi" title="Kullanıcı girişi">🔒</a>
-<button class="tema-btn" id="tema-btn" type="button" aria-label="Temayı değiştir" title="Temayı değiştir">🌙</button>
+<a class="kilit" href="yonetim.html" aria-label="Kullanıcı girişi" title="Kullanıcı girişi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></a>
+<button class="tema-btn" id="tema-btn" type="button" aria-label="Temayı değiştir" title="Temayı değiştir"></button>
 
 <script src="config.js"></script>
 <script src="vendor/pdf-lib.min.js" defer></script>

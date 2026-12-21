@@ -36,22 +36,22 @@
   input[type=password], input[type=text] { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--cizgi); background: var(--bg); color: var(--yazi); font: inherit; margin: 4px 0 4px; }
   .giris .btn { margin-top: 14px; }
   button { font: inherit; cursor: pointer; }
-  .btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--vurgu); color: var(--vurgu-yazi); font-weight: 700; }
+  .btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--vurgu); color: var(--vurgu-yazi); font-weight: 600; min-height: 44px; }
   .btn:disabled { opacity: .5; }
   .arac-cubugu { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .filtre { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 999px; padding: 6px 14px; font-size: .88rem; }
   .filtre[aria-pressed=true] { background: var(--vurgu); color: var(--vurgu-yazi); border-color: var(--vurgu); }
-  .ikincil { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 10px; padding: 6px 12px; font-size: .88rem; }
+  .ikincil { border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); border-radius: 10px; padding: 0 14px; min-height: 44px; font-size: .88rem; }
   .bosluk { flex: 1; }
   .sayi { color: var(--soluk); font-size: .88rem; }
   .liste { display: grid; gap: 10px; }
   .mesaj { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 14px 16px; }
   .ust { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: .82rem; color: var(--soluk); }
-  .rozet { font-weight: 700; border-radius: 999px; padding: 2px 10px; font-size: .78rem; }
+  .rozet { font-weight: 600; border-radius: 999px; padding: 2px 10px; font-size: .78rem; }
   .rozet.oneri { background: var(--vurgu-acik); color: var(--vurgu); }
   .rozet.sikayet { background: var(--uyari-acik); color: var(--uyari); }
   .metin { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-  .sil { margin-left: auto; border: 0; background: none; color: var(--hata); font-size: .82rem; padding: 4px 6px; }
+  .sil { margin-left: auto; border: 0; background: none; color: var(--hata); font-size: .82rem; padding: 0 8px; min-height: 44px; }
   .link-karti { margin-bottom: 24px; }
   .link-karti > p { margin: 0 0 12px; color: var(--soluk); font-size: .9rem; }
   .link-satiri { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; margin-bottom: 8px; }
@@ -64,6 +64,7 @@
     .link-satiri { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--cizgi); }
     .link-satiri .adres { grid-row: 2; grid-column: 1 / -1; }
   }
+  #yazi-alan { width: 100%; min-height: 260px; padding: 12px; border-radius: 10px; border: 1px solid var(--cizgi); background: var(--bg); color: var(--yazi); font: inherit; resize: vertical; } /* 16px: iPhone odaklanınca yakınlaştırmasın */
   .bakim-karti { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
   .bakim-karti > div { flex: 1 1 220px; }
   .bakim-karti h2 { margin: 0 0 2px; }
@@ -84,7 +85,7 @@
   </header>
 
   <form class="kart giris" id="giris">
-    <b>🔒 Kullanıcı girişi</b>
+    <b>Kullanıcı girişi</b>
     <label class="etiket" for="kullanici">Kullanıcı adı</label>
     <input type="text" id="kullanici" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     <label class="etiket" for="sifre">Şifre</label>
@@ -96,14 +97,25 @@
   <section id="panel" hidden>
     <div class="kart bakim-karti" id="bakim-karti">
       <div>
-        <h2 class="bolum">🛠️ Bakım modu</h2>
+        <h2 class="bolum">Bakım modu</h2>
         <p id="bakim-yazi" role="status">Durum okunuyor…</p>
       </div>
       <button class="btn" id="bakim-btn" type="button" disabled>Bakıma al</button>
     </div>
+    <form class="kart link-karti" id="baslik-form" novalidate>
+      <h2 class="bolum">Baştaki başlık</h2>
+      <p>Ana sayfanın en üstünde, kedinin yanında yazan ad.</p>
+      <input type="text" id="baslik-alan" aria-label="Baştaki başlık" maxlength="40" spellcheck="false" disabled>
+      <div class="link-alt">
+        <span class="bosluk"></span>
+        <span class="sayi" id="baslik-durum" role="status"></span>
+        <button class="btn" id="baslik-kaydet" disabled>Kaydet</button>
+      </div>
+      <div class="hata" id="baslik-hata" role="alert" hidden></div>
+    </form>
     <form class="kart link-karti" id="link-form" novalidate>
-      <h2 class="bolum">🔗 İndirme linkleri</h2>
-      <p>Ana sayfadaki link düğmeleri. Adın başına emoji koyabilirsin.</p>
+      <h2 class="bolum">İndirme linkleri</h2>
+      <p>Ana sayfadaki link düğmeleri. Proton ve Notion adreslerine logo kendiliğinden eklenir.</p>
       <div id="link-liste"></div>
       <div class="link-alt">
         <button class="ikincil" id="link-ekle" type="button">+ Link ekle</button>
@@ -113,11 +125,23 @@
       </div>
       <div class="hata" id="link-hata" role="alert" hidden></div>
     </form>
-    <h2 class="bolum">💬 Geri Bildirimler</h2>
+    <form class="kart link-karti" id="yazi-form" novalidate>
+      <h2 class="bolum">Alttaki yazılar</h2>
+      <p>Ana sayfanın en altında iki saatte bir sırayla değişir. Yazıların arasına bir boş satır bırak.</p>
+      <textarea id="yazi-alan" aria-label="Alttaki yazılar" spellcheck="false" disabled></textarea>
+      <div class="link-alt">
+        <span class="sayi" id="yazi-sayi"></span>
+        <span class="bosluk"></span>
+        <span class="sayi" id="yazi-durum" role="status"></span>
+        <button class="btn" id="yazi-kaydet" disabled>Kaydet</button>
+      </div>
+      <div class="hata" id="yazi-hata" role="alert" hidden></div>
+    </form>
+    <h2 class="bolum">Geri bildirimler</h2>
     <div class="arac-cubugu">
       <span class="sayi" id="sayi"></span>
       <span class="bosluk"></span>
-      <button class="ikincil" id="yenile">↻ Yenile</button>
+      <button class="ikincil" id="yenile">Yenile</button>
       <button class="ikincil" id="cikis">Çıkış</button>
     </div>
     <div class="hata" id="panel-hata" hidden></div>
@@ -268,6 +292,56 @@ $("#link-form").addEventListener("submit", async (e) => {
   } finally { $("#link-liste").inert = false; linkDugmeleri(); }
 });
 
+// ---------- Baştaki başlık ----------
+let baslikDegisti = false;
+function baslikHata(metin) { $("#baslik-hata").textContent = metin; $("#baslik-hata").hidden = false; }
+$("#baslik-alan").addEventListener("input", () => {
+  baslikDegisti = true; $("#baslik-durum").textContent = "Kaydedilmedi"; $("#baslik-hata").hidden = true; $("#baslik-kaydet").disabled = false;
+});
+$("#baslik-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!baslikDegisti) return;
+  const baslik = $("#baslik-alan").value.trim();
+  if (!baslik) return baslikHata("Başlık boş olamaz.");
+  $("#baslik-kaydet").disabled = true; $("#baslik-durum").textContent = "Kaydediliyor…"; $("#baslik-hata").hidden = true;
+  try {
+    const d = await istek("/baslik", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ baslik }) });
+    baslikDegisti = false; $("#baslik-alan").value = d.baslik; $("#baslik-durum").textContent = "Kaydedildi ✓";
+  } catch (err) {
+    if (err.durum === 401) return cikis("Kullanıcı adı veya şifre hatalı.");
+    $("#baslik-durum").textContent = "Kaydedilmedi"; $("#baslik-kaydet").disabled = false;
+    baslikHata("Kaydedilemedi: " + (err.message === "Failed to fetch" ? "sunucuya ulaşılamadı." : err.message));
+  }
+});
+
+// ---------- Alttaki yazılar: tek kutu, yazılar boş satırla ayrılır ----------
+let yaziDegisti = false;
+const yaziBol = (metin) => metin.replace(/\r\n/g, "\n").split(/\n\s*\n/).map((y) => y.trim()).filter(Boolean);
+function yaziSay() { $("#yazi-sayi").textContent = yaziBol($("#yazi-alan").value).length + " yazı"; }
+function yaziHata(metin) { $("#yazi-hata").textContent = metin; $("#yazi-hata").hidden = false; }
+function yazilariGoster(liste) { $("#yazi-alan").value = liste.join("\n\n"); $("#yazi-alan").disabled = false; yaziSay(); }
+
+$("#yazi-alan").addEventListener("input", () => {
+  yaziDegisti = true; yaziSay();
+  $("#yazi-durum").textContent = "Kaydedilmedi"; $("#yazi-hata").hidden = true; $("#yazi-kaydet").disabled = false;
+});
+
+$("#yazi-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!yaziDegisti) return;
+  $("#yazi-kaydet").disabled = true; $("#yazi-durum").textContent = "Kaydediliyor…"; $("#yazi-hata").hidden = true;
+  try {
+    const d = await istek("/yazilar", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ yazilar: yaziBol($("#yazi-alan").value) }),
+    });
+    yaziDegisti = false; yazilariGoster(d.yazilar); $("#yazi-durum").textContent = "Kaydedildi ✓";
+  } catch (err) {
+    if (err.durum === 401) return cikis("Kullanıcı adı veya şifre hatalı.");
+    $("#yazi-durum").textContent = "Kaydedilmedi"; $("#yazi-kaydet").disabled = false;
+    yaziHata("Kaydedilemedi: " + (err.message === "Failed to fetch" ? "sunucuya ulaşılamadı." : err.message));
+  }
+});
+
 async function ayarlariOku() {
   bakim = null; bakimCiz("Durum okunuyor…");
   if (!linkDegisti) { linkler = null; linkleriCiz(); $("#link-hata").hidden = true; $("#link-durum").textContent = "Yükleniyor…"; }
@@ -278,11 +352,23 @@ async function ayarlariOku() {
       if (Array.isArray(d.linkler)) { linkler = d.linkler; linkleriCiz(); }
       else linkHata(d.linkler === null ? "Linkler okunamadı. Biraz sonra Yenile'ye bas." : "Sunucu henüz güncellenmemiş.");
     }
+    if (!baslikDegisti) {
+      $("#baslik-hata").hidden = true;
+      if (typeof d.baslik === "string") { $("#baslik-alan").value = d.baslik; $("#baslik-alan").disabled = false; }
+      else baslikHata(d.baslik === null ? "Başlık okunamadı. Biraz sonra Yenile'ye bas." : "Sunucu henüz güncellenmemiş. sunucu klasöründeki app.py dosyasını GitHub'a yükle.");
+    }
+    if (!yaziDegisti) {
+      $("#yazi-hata").hidden = true;
+      if (Array.isArray(d.yazilar)) yazilariGoster(d.yazilar);
+      else yaziHata(d.yazilar === null ? "Yazılar okunamadı. Biraz sonra Yenile'ye bas." : "Sunucu henüz güncellenmemiş. sunucu klasöründeki app.py dosyasını GitHub'a yükle.");
+    }
     if (typeof d.bakim !== "boolean") return bakimCiz("Sunucu henüz güncellenmemiş. sunucu klasöründeki app.py dosyasını GitHub'a yükle.");
     bakim = d.bakim; bakimCiz();
   } catch (e) {
     bakimCiz("Durum okunamadı. Yenile'ye bas.");
     if (!linkDegisti) { $("#link-durum").textContent = ""; linkHata("Linkler okunamadı. Yenile'ye bas."); }
+    if (!yaziDegisti) yaziHata("Yazılar okunamadı. Yenile'ye bas.");
+    if (!baslikDegisti) baslikHata("Başlık okunamadı. Yenile'ye bas.");
   }
 }
 
