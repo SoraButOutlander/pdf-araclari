@@ -5,6 +5,7 @@ Uç noktalar:
   POST /office-pdf          -> Word / PowerPoint / Excel -> PDF (LibreOffice)
   POST /sikistir            -> PDF sıkıştırma (Ghostscript)
   POST /pdf-resim           -> PDF sayfalarını JPG yapıp ZIP olarak döndürür
+  POST /pdf-word            -> PDF -> düzenlenebilir Word (pdf2docx)
   POST /geri-bildirim       -> anonim şikayet/öneri kaydı (Neon veritabanına)
   GET  /mesajlar            -> şikayet/önerileri listeler (yönetici şifresiyle)
   DELETE /mesajlar/{id}     -> bir mesajı siler (yönetici şifresiyle)
@@ -379,6 +380,38 @@ async def pdf_resim(
         raise
     return FileResponse(zip_yolu, media_type="application/zip", filename=f"{ad}-sayfalar.zip")
 
+
+@app.post("/pdf-word")
+async def pdf_word(
+    arka: BackgroundTasks,
+    dosya: UploadFile = File(...),
+    x_erisim_kodu: str | None = Header(None),
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
+    kod_kontrol(x_erisim_kodu)
+    k = yeni_klasor()
+    arka.add_task(temizle, k)
+    try:
+        girdi, ad = await kaydet(dosya, k, {".pdf"})
+        cikti = k / "cikti.docx"
+        async with is_kilidi:
+            # Ayrı işlem: iş bitince belleği geri verir.
+            # raw_exceptions: çevrilemeyen sayfa sessizce atlanmasın, hata versin.
+            await asyncio.to_thread(calistir, [
+                "pdf2docx", "convert", str(girdi), str(cikti), "--raw_exceptions=True",
+            ])
+        if not cikti.exists():
+            raise HTTPException(500, "Dönüştürme başarısız oldu.")
+    except Exception:
+        temizle(k)
+        raise
+    return FileResponse(
+        cikti,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename=f"{ad}.docx",
+    )
 
 # ---------------------------------------------------------------------------
 # Anonim şikayet / öneri

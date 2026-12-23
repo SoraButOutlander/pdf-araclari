@@ -2,3 +2,6 @@ fastapi>=0.110,<1
 uvicorn>=0.29,<1
 python-multipart>=0.0.9
 psycopg[binary]>=3.1,<4
+# PDF -> Word. İkisi birbirine uyumlu sürümler; uyumsuz olunca boş Word dosyası çıkıyor.
+pdf2docx==0.5.13
+PyMuPDF==1.26.7
