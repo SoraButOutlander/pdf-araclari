@@ -291,6 +291,10 @@
   @media (hover: hover) { .ders-karti:hover { background: var(--vurgu-acik); } }
   .ders-karti:active { transform: scale(.98); }
   .ders-karti:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
+  .sinif-sec { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+  .sinif-sec a { display: grid; place-items: center; min-height: 48px; border: 1px solid var(--cizgi); border-radius: 12px; color: var(--soluk); font-weight: 600; text-decoration: none; }
+  .sinif-sec a[aria-current] { background: var(--vurgu-acik); border-color: var(--vurgu); color: var(--vurgu); }
+  .sinif-sec a:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
   .ders { border: 1px solid var(--cizgi); border-radius: 12px; margin-bottom: 8px; padding: 0 12px; }
   .ders summary { min-height: 48px; padding: 12px 0; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
   .ders summary span { margin-left: 8px; color: var(--soluk); font-size: .8rem; font-weight: 400; white-space: nowrap; }
@@ -404,7 +408,11 @@
   <section class="panel">
     <button class="geri">‹ Ana sayfa</button>
     <h2>Ders Dosyaları</h2>
-    <p class="aciklama">Dersi aç, istediğin dosyayı indir.</p>
+    <p class="aciklama">Sınıfını seç, dersi aç, istediğin dosyayı indir.</p>
+    <nav class="sinif-sec" aria-label="Sınıf seç">
+      <a href="#dosyalar">1. Sınıf</a>
+      <a href="#dosyalar-2">2. Sınıf</a>
+    </nav>
     <div id="dersler"></div>
     <p class="aciklama" id="ders-bos" hidden>Dosyalar şu an burada görünmüyor. Aşağıdaki yedek linklerden indirebilirsin.</p>
   </section>

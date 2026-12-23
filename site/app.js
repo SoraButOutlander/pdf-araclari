@@ -477,7 +477,14 @@ async function oneriGonder(e) {
 // Liste doğrudan GitHub'dan gelir; sunucu uyusa da çalışır.
 // shortcut: GitHub aynı internetten saatte 60 liste isteğine izin verir; liste bu yüzden 10 dk saklanır.
 // Okul ağında yetmezse listeyi sunucuda saklayın.
-const DEPO = "SoraButOutlander/pdf-araclari";
+// Her sınıfın dosyaları ayrı depoda durur; anahtar aynı zamanda sayfanın adresidir (#dosyalar, #dosyalar-2).
+const SINIFLAR = {
+  "dosyalar": { depo: "SoraButOutlander/pdf-araclari", kayit: "dersler",
+    bos: "Dosyalar şu an burada görünmüyor. Aşağıdaki yedek linklerden indirebilirsin." },
+  "dosyalar-2": { depo: "SoraButOutlander/ikinci-sinif-dosyalari", kayit: "dersler-2",
+    bos: "2. sınıf dosyaları henüz eklenmedi." },
+};
+let sinif = null;
 let dersler = [];
 
 // GitHub dosya adlarındaki Türkçe harfleri ve boşlukları siler ("Hafta.1.-.Giris.pdf").
@@ -498,7 +505,8 @@ function dersleriAyikla(surumler) {
   })).filter((s) => s.dosyalar.length).sort((a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true }));
 }
 
-function dersleriCiz() {
+function dersleriCiz(bosYazi) {
+  $("#ders-bos").textContent = bosYazi;
   $("#ders-bos").hidden = !!dersler.length;
   const acik = new Set([...document.querySelectorAll("#dersler details[open]")].map((d) => d.dataset.ders));
   $("#dersler").replaceChildren(...dersler.map((s) => {
@@ -522,30 +530,46 @@ function dersleriCiz() {
   }));
 }
 
-async function dersleriYukle() {
+async function dersleriYukle(anahtar) {
+  const s = SINIFLAR[anahtar];
   let eski = null;
-  try { eski = JSON.parse(localStorage.getItem("dersler")); } catch (e) { /* yeniden alınır */ }
-  if (eski && Array.isArray(eski.liste)) { dersler = eski.liste; dersleriCiz(); }
-  if (eski && Date.now() - eski.zaman < 10 * 60 * 1000) return;
+  try { eski = JSON.parse(localStorage.getItem(s.kayit)); } catch (e) { /* yeniden alınır */ }
+  dersler = eski && Array.isArray(eski.liste) ? eski.liste : [];
+  const taze = eski && Date.now() - eski.zaman < 10 * 60 * 1000;
+  dersleriCiz(taze ? s.bos : "Dosyalar yükleniyor…");
+  if (taze) return;
+  let liste = dersler, bosYazi = s.bos;
   try {
-    const r = await fetch(`https://api.github.com/repos/${DEPO}/releases?per_page=100`);
+    const r = await fetch(`https://api.github.com/repos/${s.depo}/releases?per_page=100`);
     if (!r.ok) throw new Error("HTTP " + r.status);
-    dersler = dersleriAyikla(await r.json());
-    localStorage.setItem("dersler", JSON.stringify({ zaman: Date.now(), liste: dersler }));
-  } catch (e) { /* son bilinen liste kalır */ }
-  dersleriCiz();
+    liste = dersleriAyikla(await r.json());
+    localStorage.setItem(s.kayit, JSON.stringify({ zaman: Date.now(), liste }));
+  } catch (e) { // son bilinen liste kalır
+    if (anahtar !== "dosyalar") bosYazi = "Dosyalar şu an alınamadı. Biraz sonra tekrar dene.";
+  }
+  if (sinif !== anahtar) return; // bu arada öbür sınıfa geçildi
+  dersler = liste;
+  dersleriCiz(bosYazi);
 }
 
-function derslerAc(gecmiseEkle = true) {
+function derslerAc(anahtar, gecmiseEkle = true) {
   isiBirak();
   aktif = null;
   $("#ana-sayfa").hidden = true;
   $("#arac-sayfasi").hidden = true;
   $("#oneri-sayfasi").hidden = true;
   $("#ders-sayfasi").hidden = false;
+  if (sinif !== anahtar) $("#dersler").replaceChildren();
+  sinif = anahtar;
+  document.querySelectorAll(".sinif-sec a").forEach((l) => {
+    if (l.hash === "#" + anahtar) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current");
+  });
+  $("#yedekler").hidden = anahtar !== "dosyalar"; // yedek linkler 1. sınıfın
+  dersleriYukle(anahtar);
   window.scrollTo(0, 0);
-  if (gecmiseEkle) history.pushState({ arac: "dosyalar" }, "", "#dosyalar");
+  if (gecmiseEkle) history.pushState({ arac: anahtar }, "", "#" + anahtar);
 }
+
 function dosyaEkle(yeni) {
   const a = ARACLAR[aktif];
   const liste = Array.from(yeni);
@@ -762,10 +786,16 @@ window.addEventListener("popstate", () => {
   const a = location.hash.slice(1);
   if (ARACLAR[a]) aracAc(a, false);
   else if (a === "oneri") oneriAc(false);
-  else if (a === "dosyalar") derslerAc(false);
+  else if (SINIFLAR[a]) derslerAc(a, false);
   else anaSayfayaDon();
 });
-$("#dosyalar-ac").addEventListener("click", (e) => { e.preventDefault(); derslerAc(); });
+$("#dosyalar-ac").addEventListener("click", (e) => { e.preventDefault(); derslerAc("dosyalar"); });
+// Sınıf değişimi geçmişe eklenmez; geri tuşu doğrudan ana sayfaya döner
+document.querySelectorAll(".sinif-sec a").forEach((l) => l.addEventListener("click", (e) => {
+  e.preventDefault();
+  history.replaceState(history.state, "", l.hash);
+  derslerAc(l.hash.slice(1), false);
+}));
 $("#oneri-ac").addEventListener("click", (e) => { e.preventDefault(); oneriAc(); });
 $("#oneri-metin").addEventListener("input", oneriSayacGuncelle);
 $("#oneri-form").addEventListener("submit", oneriGonder);
@@ -796,8 +826,7 @@ else durumYaz("hata", "Sunucu adresi ayarlanmamış");
 
 if (location.hash && ARACLAR[location.hash.slice(1)]) aracAc(location.hash.slice(1), false);
 else if (location.hash === "#oneri") oneriAc(false);
-else if (location.hash === "#dosyalar") derslerAc(false);
-dersleriYukle();
+else if (SINIFLAR[location.hash.slice(1)]) derslerAc(location.hash.slice(1), false);
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("sw.js").catch(() => {});
