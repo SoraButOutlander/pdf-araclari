@@ -29,6 +29,12 @@ const ARACLAR = {
     kabul: ".doc,.docx,.odt,.rtf,.txt,.ppt,.pptx,.pps,.ppsx,.odp,.xls,.xlsx,.ods,.csv",
     coklu: true, sunucu: true, buton: "PDF'e çevir", yol: "/office-pdf", ek: ".pdf", fiil: "PDF'e çevriliyor",
   },
+  "pdf-word": {
+    baslik: "PDF → Word",
+    aciklama: "PDF'i düzenlenebilir Word dosyasına çevirir. Karışık sayfalarda düzen biraz kayabilir. Taranmış PDF'lerde yazılar resim olarak kalır. Birden fazla PDF seçebilirsiniz.",
+    kabul: ".pdf,application/pdf", coklu: true, sunucu: true, buton: "Word'e çevir",
+    yol: "/pdf-word", ek: ".docx", fiil: "Word'e çevriliyor",
+  },
   sikistir: {
     baslik: "PDF Sıkıştır",
     aciklama: "PDF'lerin boyutunu küçültür. Özellikle resimli/taranmış dosyalarda çok işe yarar. Birden fazla dosya seçebilirsiniz.",
