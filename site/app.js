@@ -495,6 +495,8 @@ const SINIFLAR = {
 };
 let sinif = null;
 let dersler = [];
+let acikDersler = new Set(); // arama silinince kutular aramadan önceki hâline döner
+let araniyor = false;
 
 // GitHub dosya adlarındaki Türkçe harfleri ve boşlukları siler ("Hafta.1.-.Giris.pdf").
 // Düzgün adlar sürümün açıklamasında satır satır durur; ikisi sadeleştirilip eşleştirilir.
@@ -517,10 +519,20 @@ function dersleriAyikla(surumler) {
 function dersleriCiz(bosYazi) {
   $("#ders-bos").textContent = bosYazi;
   $("#ders-bos").hidden = !!dersler.length;
-  const acik = new Set([...document.querySelectorAll("#dersler details[open]")].map((d) => d.dataset.ders));
-  $("#dersler").replaceChildren(...dersler.map((s) => {
+  if (!araniyor) acikDersler = new Set([...document.querySelectorAll("#dersler details[open]")].map((d) => d.dataset.ders));
+  // Yazılan her kelime ders veya dosya adında geçmeli; Türkçe harf ve büyük-küçük fark etmez
+  const kelimeler = $("#ders-ara").value.split(/\s+/).map(adSade).filter(Boolean);
+  araniyor = kelimeler.length > 0;
+  const gorunen = !araniyor ? dersler : dersler.map((s) => ({ ...s, dosyalar: s.dosyalar.filter((d) => {
+    const metin = adSade(s.ad) + " " + adSade(d.ad.replace(/\.pdf$/i, ""));
+    return kelimeler.every((k) => metin.includes(k));
+  }) })).filter((s) => s.dosyalar.length);
+  const bulunan = gorunen.reduce((t, s) => t + s.dosyalar.length, 0);
+  $("#ara-durum").textContent = !araniyor || !dersler.length ? ""
+    : bulunan ? `${bulunan} dosya bulundu` : "Bu sınıfta bulunamadı. Öbür sınıfa da bakabilirsin.";
+  $("#dersler").replaceChildren(...gorunen.map((s) => {
     const kutu = document.createElement("details");
-    kutu.className = "ders"; kutu.dataset.ders = s.ad; kutu.open = dersler.length === 1 || acik.has(s.ad);
+    kutu.className = "ders"; kutu.dataset.ders = s.ad; kutu.open = araniyor || dersler.length === 1 || acikDersler.has(s.ad);
     const bas = document.createElement("summary"); bas.textContent = s.ad;
     const adet = document.createElement("span"); adet.textContent = `${s.dosyalar.length} dosya`;
     bas.append(adet);
@@ -538,6 +550,8 @@ function dersleriCiz(bosYazi) {
     return kutu;
   }));
 }
+
+$("#ders-ara").addEventListener("input", () => dersleriCiz($("#ders-bos").textContent));
 
 async function dersleriYukle(anahtar) {
   const s = SINIFLAR[anahtar];
@@ -568,7 +582,7 @@ function derslerAc(anahtar, gecmiseEkle = true) {
   $("#arac-sayfasi").hidden = true;
   $("#oneri-sayfasi").hidden = true;
   $("#ders-sayfasi").hidden = false;
-  if (sinif !== anahtar) $("#dersler").replaceChildren();
+  if (sinif !== anahtar) { $("#dersler").replaceChildren(); acikDersler = new Set(); }
   sinif = anahtar;
   document.querySelectorAll(".sinif-sec a").forEach((l) => {
     if (l.hash === "#" + anahtar) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current");
