@@ -480,18 +480,25 @@ async function oneriGonder(e) {
 const DEPO = "SoraButOutlander/pdf-araclari";
 let dersler = [];
 
+// GitHub dosya adlarındaki Türkçe harfleri ve boşlukları siler ("Hafta.1.-.Giris.pdf").
+// Düzgün adlar sürümün açıklamasında satır satır durur; ikisi sadeleştirilip eşleştirilir.
+const adSade = (ad) => ad.normalize("NFD").replace(/ı/g, "i").toLowerCase().replace(/[^a-z0-9]/g, "");
+function duzgunAd(dosyaAdi, aciklama) {
+  const satir = (aciklama || "").split(/\r?\n/).map((s) => s.replace(/^\s*[-*]\s+/, "").trim())
+    .find((s) => s && adSade(s) === adSade(dosyaAdi));
+  return satir || dosyaAdi.replace(/\.(?=.*\.)/g, " ");
+}
 function dersleriAyikla(surumler) {
   return surumler.map((s) => ({
     ad: s.name || s.tag_name,
     dosyalar: (s.assets || [])
       .filter((d) => d.state === "uploaded" && d.browser_download_url.startsWith("https://github.com/"))
-      .map((d) => ({ ad: d.label || d.name, boyut: d.size, adres: d.browser_download_url }))
+      .map((d) => ({ ad: d.label || duzgunAd(d.name, s.body), boyut: d.size, adres: d.browser_download_url }))
       .sort((a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true })),
   })).filter((s) => s.dosyalar.length).sort((a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true }));
 }
 
 function dersleriCiz() {
-  $("#dosyalar-satiri").hidden = !dersler.length; // dosya yokken düğme de görünmesin
   $("#ders-bos").hidden = !!dersler.length;
   const acik = new Set([...document.querySelectorAll("#dersler details[open]")].map((d) => d.dataset.ders));
   $("#dersler").replaceChildren(...dersler.map((s) => {

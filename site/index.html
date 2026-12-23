@@ -158,9 +158,11 @@
   textarea:focus { outline: 3px solid var(--vurgu); outline-offset: 1px; border-color: transparent; }
   .sayac { text-align: right; font-size: .78rem; color: var(--soluk); margin-top: 4px; }
   .baglantilar { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
-  .baglantilar.ikinci-satir { margin-top: 10px; }
-  /* İndirme linkleri yan yana; dar ekranda yazı balonun içinde alta iner */
-  #linkler { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); max-width: 480px; margin-inline: auto; }
+  /* Yedek indirme linkleri (Ders Dosyaları sayfasının altında) yan yana; dar ekranda yazı balonun içinde alta iner */
+  #linkler { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); margin-top: 0; }
+  #yedekler { margin: 12px 0 0; padding: 0 16px; background: var(--kart); border-radius: 16px; }
+  #yedekler #linkler { margin-bottom: 16px; }
+  #yedekler:has(#linkler:empty) { display: none; }
   #linkler .balon { justify-content: center; text-align: center; gap: 10px; }
   #linkler .balon svg { width: 24px; height: 24px; flex: none; }
   .baglantilar + .not { margin-top: 16px; }
@@ -252,7 +254,7 @@
   .tema-btn:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
 
   @media (prefers-reduced-motion: reduce) {
-    .arac, .balon, .ana-btn { transition: none !important; }
+    .arac, .balon, .ana-btn, .ders-karti { transition: none !important; }
     .durum-kedi, .durum::before { animation: none !important; }
     .ilerleme::after { animation-duration: 3s; }
   }
@@ -276,23 +278,36 @@
   .panel[data-arac] { --r: var(--vurgu); --ra: var(--vurgu-acik); }
   .panel[data-arac]::before { display: none; }
 
-  /* Ders dosyaları: düğme alttaki iki linkle aynı genişlikte; sayfada her ders açılır kutu */
-  #dosyalar-satiri { max-width: 480px; margin-inline: auto; }
-  #dosyalar-satiri .balon { flex: 1; justify-content: center; gap: 10px; }
-  #dosyalar-satiri:not([hidden]) + #linkler { margin-top: 10px; }
+  /* Ders dosyaları: ana sayfanın en üstünde, araç kartlarından büyük; sayfada her ders açılır kutu */
+  .ders-karti {
+    display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 16px; margin-bottom: 12px;
+    background: var(--kart); color: var(--yazi); border: 2px solid var(--vurgu); border-radius: 16px;
+    text-decoration: none; transition: transform .1s ease-out, background-color .15s ease-out;
+  }
+  .ders-karti i { width: 56px; height: 56px; border-radius: 12px; background: var(--vurgu-acik); color: var(--vurgu); display: grid; place-items: center; flex: none; }
+  .ders-karti span { flex: 1; min-width: 0; }
+  .ders-karti b { display: block; font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+  .ders-karti .ok { color: var(--vurgu); flex: none; }
+  @media (hover: hover) { .ders-karti:hover { background: var(--vurgu-acik); } }
+  .ders-karti:active { transform: scale(.98); }
+  .ders-karti:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
   .ders { border: 1px solid var(--cizgi); border-radius: 12px; margin-bottom: 8px; padding: 0 12px; }
   .ders summary { min-height: 48px; padding: 12px 0; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
   .ders summary span { margin-left: 8px; color: var(--soluk); font-size: .8rem; font-weight: 400; white-space: nowrap; }
   .ders summary:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; border-radius: 8px; }
   .ders .liste { margin: 0 0 12px; }
   .ders .liste .ad { flex-basis: 140px; white-space: normal; overflow-wrap: anywhere; }
-  /* Bakım modu: araçlar ve geri bildirim gizlenir, indirme linkleri kalır */
+  /* Bakım modu: araçlar ve geri bildirim gizlenir; ders dosyaları sunucuya bağlı olmadığı için açık kalır */
   .bakim { display: none; text-align: center; padding: 16px 16px 24px; }
   .bakim img { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 auto; border-radius: 12px; }
   .bakim h2 { margin: 12px 0 4px; font-size: 1.25rem; }
   .bakim .aciklama { margin-bottom: 18px; }
   .bakimda .bakim { display: block; }
-  .bakimda #ana-sayfa, .bakimda #arac-sayfasi, .bakimda #oneri-sayfasi, .bakimda #ders-sayfasi, .bakimda #dosyalar-satiri, .bakimda .ikinci-satir, .bakimda .not { display: none; }
+  .bakimda #arac-sayfasi, .bakimda #oneri-sayfasi, .bakimda .ikinci-satir, .bakimda .not { display: none; }
+  /* Ana sayfadan yalnız Ders Dosyaları kartı kalır; karta basılınca bakım kutusunun yerine dosyalar gelir */
+  .bakimda #ana-sayfa { display: block !important; margin-top: 12px; }
+  .bakimda #ana-sayfa > :not(:has(#dosyalar-ac)) { display: none; }
+  .bakimda:has(#ders-sayfasi:not([hidden])) :is(.bakim, #ana-sayfa) { display: none !important; }
   .bakim-seridi {
     margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; font-size: .86rem;
     background: var(--vurgu-acik); border: 1px solid var(--vurgu);
@@ -318,6 +333,14 @@
   </section>
 
   <section id="ana-sayfa">
+    <!-- Dosya listesi GitHub'daki Releases bölümünden gelir. -->
+    <div>
+      <a class="ders-karti" href="#dosyalar" id="dosyalar-ac">
+        <i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="m9 13 3 3 3-3"/></svg></i>
+        <span><b>DERS DOSYALARI</b></span>
+        <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </a>
+    </div>
     <div class="araclar">
       <!-- Simgeler: lucide çizgi simgeleri -->
       <button class="arac" data-arac="office"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg></i><b>Office → PDF</b><span>Word, PowerPoint, Excel</span></button>
@@ -377,24 +400,25 @@
     <div class="sonuc" id="oneri-tamam" hidden><p>Teşekkürler, mesajınız iletildi.</p></div>
   </section>
 
-  <section id="ders-sayfasi" class="panel" hidden>
-    <button class="geri">‹ Tüm araçlar</button>
-    <h2>Ders dosyaları</h2>
+  <div id="ders-sayfasi" hidden>
+  <section class="panel">
+    <button class="geri">‹ Ana sayfa</button>
+    <h2>Ders Dosyaları</h2>
     <p class="aciklama">Dersi aç, istediğin dosyayı indir.</p>
     <div id="dersler"></div>
-    <p class="aciklama" id="ders-bos" hidden>Liste şu an açılamadı. Biraz sonra tekrar dene.</p>
+    <p class="aciklama" id="ders-bos" hidden>Dosyalar şu an burada görünmüyor. Aşağıdaki yedek linklerden indirebilirsin.</p>
   </section>
-
-  <footer>
-    <!-- Dosya listesi GitHub'daki Releases bölümünden gelir; orada dosya yoksa bu düğme görünmez. -->
-    <div class="baglantilar" id="dosyalar-satiri" hidden>
-      <a class="balon" href="#dosyalar" id="dosyalar-ac"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="m9 13 3 3 3-3"/></svg>Ders dosyaları</a>
-    </div>
+    <details class="ders" id="yedekler">
+      <summary>Yedek indirme linkleri</summary>
     <!-- Bu linkler admin panelinden düzenlenir; buradakiler sunucu cevap verene kadar görünen yedektir. -->
     <div class="baglantilar" id="linkler">
       <a class="balon" href="https://drive.proton.me/urls/45K2PTS230#OJ3q7NLgEtPY" target="_blank" rel="noopener noreferrer">Proton İndirme Linki</a>
       <a class="balon" href="https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e" target="_blank" rel="noopener noreferrer">Notion İndirme Linki</a>
     </div>
+    </details>
+  </div>
+
+  <footer>
     <!-- Geri bildirim balonu. Gizlemek için alttaki div'e "hidden" ekleyin. -->
     <div class="baglantilar ikinci-satir">
       <a class="balon kucuk" href="#oneri" id="oneri-ac">Geri bildirim</a>
