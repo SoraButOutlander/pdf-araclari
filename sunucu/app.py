@@ -9,6 +9,8 @@ Uç noktalar:
   POST /geri-bildirim       -> anonim şikayet/öneri kaydı (Neon veritabanına)
   GET  /mesajlar            -> şikayet/önerileri listeler (yönetici şifresiyle)
   DELETE /mesajlar/{id}     -> bir mesajı siler (yönetici şifresiyle)
+  POST /ziyaret             -> bugünün ziyaretçi sayısını bir artırır
+  GET  /ziyaret             -> ziyaretçi sayıları (yönetici şifresiyle)
   POST /bakim               -> bakım modunu açar/kapatır (yönetici şifresiyle)
   POST /linkler             -> ana sayfadaki indirme linklerini değiştirir (yönetici şifresiyle)
   POST /yazilar             -> ana sayfanın altında dönen yazıları değiştirir (yönetici şifresiyle)
@@ -459,6 +461,7 @@ def tablo_olustur(baglanti) -> None:
             " tarih TIMESTAMPTZ NOT NULL DEFAULT now())"
         )
         baglanti.execute("CREATE TABLE IF NOT EXISTS ayarlar (anahtar TEXT PRIMARY KEY, deger TEXT NOT NULL)")
+        baglanti.execute("CREATE TABLE IF NOT EXISTS ziyaret (gun DATE PRIMARY KEY, sayi INTEGER NOT NULL)")
         _tablo_hazir = True
 
 
@@ -564,6 +567,46 @@ async def mesajlar(
 ):
     await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
     return await asyncio.to_thread(_listele)
+
+
+# Ziyaretçi sayısı: gün başına tek bir sayı tutulur; kim olduğu veya IP'si kaydedilmez.
+# shortcut: tekrarı tarayıcı engeller, isteyen sayıyı şişirebilir; sorun olursa IP başına sınır koy.
+BUGUN = "(now() AT TIME ZONE 'Europe/Istanbul')::date"
+
+
+def _ziyaret_yaz() -> None:
+    with db_baglan() as b:
+        tablo_olustur(b)
+        b.execute(
+            f"INSERT INTO ziyaret (gun, sayi) VALUES ({BUGUN}, 1)"
+            " ON CONFLICT (gun) DO UPDATE SET sayi = ziyaret.sayi + 1"
+        )
+
+
+def _ziyaret_oku() -> dict:
+    with db_baglan() as b:
+        tablo_olustur(b)
+        s = b.execute(
+            f"SELECT COALESCE(SUM(sayi) FILTER (WHERE gun = {BUGUN}), 0),"
+            f" COALESCE(SUM(sayi) FILTER (WHERE gun > {BUGUN} - 7), 0),"
+            " COALESCE(SUM(sayi), 0) FROM ziyaret"
+        ).fetchone()
+    return {"bugun": s[0], "hafta": s[1], "toplam": s[2]}
+
+
+@app.post("/ziyaret")
+async def ziyaret_say():
+    await asyncio.to_thread(_ziyaret_yaz)
+    return {"ok": True}
+
+
+@app.get("/ziyaret")
+async def ziyaret_goster(
+    x_yonetici_kullanici: str | None = Header(None),
+    x_yonetici_sifre: str | None = Header(None),
+):
+    await asyncio.to_thread(yonetici_kontrol, x_yonetici_kullanici, x_yonetici_sifre)
+    return await asyncio.to_thread(_ziyaret_oku)
 
 
 class BakimAyari(BaseModel):
