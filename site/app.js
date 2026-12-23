@@ -173,6 +173,15 @@ function yoneticiBasliklari() {
   return k && s ? { "X-Yonetici-Kullanici": encodeURIComponent(k), "X-Yonetici-Sifre": encodeURIComponent(s) } : null;
 }
 
+// Ziyaretçi sayısı: her cihaz günde bir kez sayılır, yönetici sayılmaz. Kim olduğu gönderilmez.
+(() => {
+  const bugun = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+  if (!API || localStorage.getItem("ziyaret") === bugun || yoneticiBasliklari()) return;
+  localStorage.setItem("ziyaret", bugun); // sunucu uyanırken sayfa yenilenirse iki kez sayılmasın
+  const geriAl = () => localStorage.removeItem("ziyaret");
+  fetch(API + "/ziyaret", { method: "POST", keepalive: true }).then((r) => { if (!r.ok) geriAl(); }, geriAl);
+})();
+
 function bakimUygula(acik) {
   // Son durum hatırlanır: sunucu uyurken gelen kişi de bakım ekranını hemen görsün
   if (acik) localStorage.setItem("bakim", "1"); else localStorage.removeItem("bakim");

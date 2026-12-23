@@ -72,6 +72,9 @@
   .bakim-karti .btn { width: auto; padding: 10px 18px; }
   .bakim-karti.acik { border-color: var(--uyari); background: var(--uyari-acik); }
   .bakim-karti.acik p { color: var(--uyari); }
+  .ziyaret { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+  .ziyaret dt { color: var(--soluk); font-size: .88rem; }
+  .ziyaret dd { margin: 0; font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .bilgi { color: var(--soluk); text-align: center; padding: 30px 0; }
   .hata { background: var(--hata-acik); color: var(--hata); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: .92rem; }
   [hidden] { display: none !important; }
@@ -95,6 +98,15 @@
   </form>
 
   <section id="panel" hidden>
+    <div class="kart link-karti">
+      <h2 class="bolum">Ziyaretçi</h2>
+      <p id="ziyaret-yazi" role="status"></p>
+      <dl class="ziyaret">
+        <div><dt>Bugün</dt><dd id="z-bugun">–</dd></div>
+        <div><dt>Son 7 gün</dt><dd id="z-hafta">–</dd></div>
+        <div><dt>Toplam</dt><dd id="z-toplam">–</dd></div>
+      </dl>
+    </div>
     <div class="kart bakim-karti" id="bakim-karti">
       <div>
         <h2 class="bolum">Bakım modu</h2>
@@ -210,6 +222,16 @@ async function yukle() {
     $("#panel-hata").textContent = e.message === "Failed to fetch" ? "Sunucuya ulaşılamadı. Tekrar deneyin." : e.message;
     $("#panel-hata").hidden = false;
   }
+}
+
+// ---------- Ziyaretçi sayısı ----------
+async function ziyaretOku() {
+  $("#ziyaret-yazi").textContent = "Yükleniyor…";
+  try {
+    const d = await istek("/ziyaret");
+    for (const k of ["bugun", "hafta", "toplam"]) $("#z-" + k).textContent = d[k].toLocaleString("tr-TR");
+    $("#ziyaret-yazi").textContent = "Her cihaz günde bir kez sayılır.";
+  } catch (e) { $("#ziyaret-yazi").textContent = "Sayılar okunamadı. Yenile'ye bas."; }
 }
 
 // ---------- Bakım modu ----------
@@ -391,6 +413,7 @@ function panelAc() {
   $("#giris").hidden = true; $("#panel").hidden = false;
   $("#baslik").textContent = "Admin Paneli";
   ayarlariOku();
+  ziyaretOku();
 }
 
 async function mesajSil(id) {
@@ -439,7 +462,7 @@ $("#giris").addEventListener("submit", async (e) => {
     $("#giris-btn").disabled = false; $("#giris-btn").textContent = "Giriş yap";
   }
 });
-$("#yenile").addEventListener("click", () => { yukle(); ayarlariOku(); });
+$("#yenile").addEventListener("click", () => { yukle(); ayarlariOku(); ziyaretOku(); });
 $("#cikis").addEventListener("click", () => cikis());
 
 if (kullanici && sifre) { panelAc(); yukle(); }
