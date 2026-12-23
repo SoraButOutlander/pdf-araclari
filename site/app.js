@@ -395,6 +395,7 @@ function aracAc(anahtar, gecmiseEkle = true) {
   $("#seviye").hidden = !a.seviye;
   $("#ana-sayfa").hidden = true;
   $("#oneri-sayfasi").hidden = true;
+  $("#ders-sayfasi").hidden = true;
   $("#arac-sayfasi").hidden = false;
   listeCiz();
   window.scrollTo(0, 0);
@@ -407,6 +408,7 @@ function anaSayfayaDon() {
   aktif = null;
   $("#arac-sayfasi").hidden = true;
   $("#oneri-sayfasi").hidden = true;
+  $("#ders-sayfasi").hidden = true;
   $("#ana-sayfa").hidden = false;
 }
 
@@ -416,6 +418,7 @@ function oneriAc(gecmiseEkle = true) {
   aktif = null;
   $("#ana-sayfa").hidden = true;
   $("#arac-sayfasi").hidden = true;
+  $("#ders-sayfasi").hidden = true;
   $("#oneri-sayfasi").hidden = false;
   gizle($("#oneri-tamam"), $("#oneri-hata"), $("#oneri-ilerleme"));
   window.scrollTo(0, 0);
@@ -470,6 +473,72 @@ async function oneriGonder(e) {
   }
 }
 
+// ---------- Ders dosyaları (GitHub Releases: her sürüm bir ders, ekleri dosyalar) ----------
+// Liste doğrudan GitHub'dan gelir; sunucu uyusa da çalışır.
+// shortcut: GitHub aynı internetten saatte 60 liste isteğine izin verir; liste bu yüzden 10 dk saklanır.
+// Okul ağında yetmezse listeyi sunucuda saklayın.
+const DEPO = "SoraButOutlander/pdf-araclari";
+let dersler = [];
+
+function dersleriAyikla(surumler) {
+  return surumler.map((s) => ({
+    ad: s.name || s.tag_name,
+    dosyalar: (s.assets || [])
+      .filter((d) => d.state === "uploaded" && d.browser_download_url.startsWith("https://github.com/"))
+      .map((d) => ({ ad: d.label || d.name, boyut: d.size, adres: d.browser_download_url }))
+      .sort((a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true })),
+  })).filter((s) => s.dosyalar.length).sort((a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true }));
+}
+
+function dersleriCiz() {
+  $("#dosyalar-satiri").hidden = !dersler.length; // dosya yokken düğme de görünmesin
+  $("#ders-bos").hidden = !!dersler.length;
+  const acik = new Set([...document.querySelectorAll("#dersler details[open]")].map((d) => d.dataset.ders));
+  $("#dersler").replaceChildren(...dersler.map((s) => {
+    const kutu = document.createElement("details");
+    kutu.className = "ders"; kutu.dataset.ders = s.ad; kutu.open = dersler.length === 1 || acik.has(s.ad);
+    const bas = document.createElement("summary"); bas.textContent = s.ad;
+    const adet = document.createElement("span"); adet.textContent = `${s.dosyalar.length} dosya`;
+    bas.append(adet);
+    const ul = document.createElement("ul"); ul.className = "liste";
+    ul.append(...s.dosyalar.map((d) => {
+      const li = document.createElement("li");
+      const ad = document.createElement("span"); ad.className = "ad"; ad.textContent = d.ad;
+      const bo = document.createElement("span"); bo.className = "boyut"; bo.textContent = boyutYaz(d.boyut);
+      const l = document.createElement("a"); l.className = "satir-indir"; l.href = d.adres; l.textContent = "İndir";
+      l.setAttribute("aria-label", d.ad + " dosyasını indir");
+      li.append(ad, bo, l);
+      return li;
+    }));
+    kutu.append(bas, ul);
+    return kutu;
+  }));
+}
+
+async function dersleriYukle() {
+  let eski = null;
+  try { eski = JSON.parse(localStorage.getItem("dersler")); } catch (e) { /* yeniden alınır */ }
+  if (eski && Array.isArray(eski.liste)) { dersler = eski.liste; dersleriCiz(); }
+  if (eski && Date.now() - eski.zaman < 10 * 60 * 1000) return;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${DEPO}/releases?per_page=100`);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    dersler = dersleriAyikla(await r.json());
+    localStorage.setItem("dersler", JSON.stringify({ zaman: Date.now(), liste: dersler }));
+  } catch (e) { /* son bilinen liste kalır */ }
+  dersleriCiz();
+}
+
+function derslerAc(gecmiseEkle = true) {
+  isiBirak();
+  aktif = null;
+  $("#ana-sayfa").hidden = true;
+  $("#arac-sayfasi").hidden = true;
+  $("#oneri-sayfasi").hidden = true;
+  $("#ders-sayfasi").hidden = false;
+  window.scrollTo(0, 0);
+  if (gecmiseEkle) history.pushState({ arac: "dosyalar" }, "", "#dosyalar");
+}
 function dosyaEkle(yeni) {
   const a = ARACLAR[aktif];
   const liste = Array.from(yeni);
@@ -686,8 +755,10 @@ window.addEventListener("popstate", () => {
   const a = location.hash.slice(1);
   if (ARACLAR[a]) aracAc(a, false);
   else if (a === "oneri") oneriAc(false);
+  else if (a === "dosyalar") derslerAc(false);
   else anaSayfayaDon();
 });
+$("#dosyalar-ac").addEventListener("click", (e) => { e.preventDefault(); derslerAc(); });
 $("#oneri-ac").addEventListener("click", (e) => { e.preventDefault(); oneriAc(); });
 $("#oneri-metin").addEventListener("input", oneriSayacGuncelle);
 $("#oneri-form").addEventListener("submit", oneriGonder);
@@ -718,6 +789,8 @@ else durumYaz("hata", "Sunucu adresi ayarlanmamış");
 
 if (location.hash && ARACLAR[location.hash.slice(1)]) aracAc(location.hash.slice(1), false);
 else if (location.hash === "#oneri") oneriAc(false);
+else if (location.hash === "#dosyalar") derslerAc(false);
+dersleriYukle();
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("sw.js").catch(() => {});
