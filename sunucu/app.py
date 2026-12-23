@@ -53,6 +53,9 @@ VARSAYILAN_SIFRE_OZETI = {
 }
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip() or VARSAYILAN_KULLANICI
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
+# İkinci kullanıcı (aynı yetkilerle). Sadece Render'da ikisi de girilirse açılır.
+ADMIN2_USERNAME = os.getenv("ADMIN2_USERNAME", "").strip()
+ADMIN2_PASSWORD = os.getenv("ADMIN2_PASSWORD", "").strip()
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
 LO_PROFILE = "file:///tmp/lo-profile"
 
@@ -485,6 +488,11 @@ def yonetici_kontrol(kullanici: str | None, sifre: str | None) -> None:
     sifre = unquote(sifre or "")
     if len(sifre) > 200:  # aşırı uzun girişle sunucuyu yormayı engelle
         sifre = ""
+    if ADMIN2_USERNAME and ADMIN2_PASSWORD:
+        ad2_dogru = secrets.compare_digest(kullanici.encode(), ADMIN2_USERNAME.encode())
+        sifre2_dogru = secrets.compare_digest(sifre.encode(), ADMIN2_PASSWORD.encode())
+        if ad2_dogru and sifre2_dogru:
+            return
     # İkisini de her zaman kontrol et: hangisinin yanlış olduğu belli olmasın.
     ad_dogru = secrets.compare_digest(kullanici.encode(), ADMIN_USERNAME.encode())
     sifre_dogru = _sifre_dogru_mu(sifre)
