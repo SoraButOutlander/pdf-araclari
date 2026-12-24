@@ -22,24 +22,25 @@ basligiYaz(localStorage.getItem("baslik"));
 yaziSec(); // index.html'deki yedekler
 try { const y = JSON.parse(localStorage.getItem("yazilar")); if (Array.isArray(y)) yazilariCiz(y); } catch (e) { /* yedekler kalır */ }
 
+// sunucu: true olanların anahtarı, sunucudaki aracın adıyla aynıdır (donustur.py)
 const ARACLAR = {
   office: {
     baslik: "Word / PowerPoint / Excel → PDF",
     aciklama: "Word, PowerPoint, Excel, odt, rtf ve txt dosyalarını PDF'e çevirir. Birden fazla dosya seçebilirsiniz.",
     kabul: ".doc,.docx,.odt,.rtf,.txt,.ppt,.pptx,.pps,.ppsx,.odp,.xls,.xlsx,.ods,.csv",
-    coklu: true, sunucu: true, buton: "PDF'e çevir", yol: "/office-pdf", ek: ".pdf", fiil: "PDF'e çevriliyor",
+    coklu: true, sunucu: true, buton: "PDF'e çevir", fiil: "PDF'e çevriliyor",
   },
   "pdf-word": {
     baslik: "PDF → Word",
     aciklama: "PDF'i düzenlenebilir Word dosyasına çevirir. Karışık sayfalarda düzen biraz kayabilir. Taranmış PDF'lerde yazılar resim olarak kalır. Birden fazla PDF seçebilirsiniz.",
     kabul: ".pdf,application/pdf", coklu: true, sunucu: true, buton: "Word'e çevir",
-    yol: "/pdf-word", ek: ".docx", fiil: "Word'e çevriliyor",
+    fiil: "Word'e çevriliyor",
   },
   sikistir: {
     baslik: "PDF Sıkıştır",
     aciklama: "PDF'lerin boyutunu küçültür. Özellikle resimli/taranmış dosyalarda çok işe yarar. Birden fazla dosya seçebilirsiniz.",
     kabul: ".pdf,application/pdf", coklu: true, sunucu: true, buton: "Sıkıştır", seviye: true,
-    yol: "/sikistir", ek: "-kucuk.pdf", fiil: "Sıkıştırılıyor",
+    fiil: "Sıkıştırılıyor",
   },
   birlestir: {
     baslik: "PDF Birleştir",
@@ -55,7 +56,7 @@ const ARACLAR = {
     baslik: "PDF → Resim",
     aciklama: "Her sayfayı JPG resme çevirir ve hepsini tek ZIP dosyası olarak verir. Birden fazla PDF seçebilirsiniz.",
     kabul: ".pdf,application/pdf", coklu: true, sunucu: true, buton: "Resimlere çevir",
-    yol: "/pdf-resim", ek: "-sayfalar.zip", fiil: "Resme çevriliyor",
+    fiil: "Resme çevriliyor",
   },
 };
 
@@ -210,56 +211,86 @@ function erisimKodu(sor) {
   return kod;
 }
 
-function dosyaAdiBul(yanit, yedek) {
-  const cd = yanit.headers.get("Content-Disposition") || "";
-  const m = cd.match(/filename\*=UTF-8''([^;]+)/i);
-  if (m) { try { return decodeURIComponent(m[1]); } catch (e) { /* yedeğe düş */ } }
-  const m2 = cd.match(/filename="?([^";]+)"?/i);
-  return m2 ? m2[1] : yedek;
-}
+// ---------- Sunucuda dönüştürme ----------
+// Dosya yüklenir, sunucu iş numarası verir; durum sorulur, bitince sonuç indirilir.
+// Uzun bir istek açık tutulmadığı için ekran kapansa veya internet kopsa da iş yanmaz.
+class IsKayboldu extends Error {}
 
-async function sunucuyaGonder(yol, dosya, ekAlanlar, yedekAd) {
-  await sunucuyuUyandir();
-  if (sunucuBilgi && dosya.size > sunucuBilgi.max_mb * 1024 * 1024) {
-    throw new Error(`Dosya ${sunucuBilgi.max_mb} MB'tan büyük olamaz.`);
-  }
+async function isiGonder(arac, dosya, icerik, seviye) {
   let kodHatali = false;
-  for (let deneme = 0; deneme < 3; deneme++) {
+  for (let deneme = 0; deneme < 4; deneme++) {
+    await sunucuyuUyandir();
+    if (dosya.size > sunucuBilgi.max_mb * 1024 * 1024) throw new Error(`Dosya ${sunucuBilgi.max_mb} MB'tan büyük olamaz.`);
     const form = new FormData();
-    form.append("dosya", dosya, dosya.name);
-    Object.entries(ekAlanlar || {}).forEach(([k, v]) => form.append(k, v));
+    form.append("dosya", icerik, dosya.name);
+    form.append("seviye", seviye);
     let yanit;
     try {
-      yanit = await fetch(API + yol, { method: "POST", body: form, headers: {
-        "X-Erisim-Kodu": erisimKodu(kodHatali), ...(sunucuBilgi && sunucuBilgi.bakim ? yoneticiBasliklari() : null),
+      yanit = await fetch(`${API}/is/${arac}`, { method: "POST", body: form, headers: {
+        "X-Erisim-Kodu": erisimKodu(kodHatali), ...(sunucuBilgi.bakim ? yoneticiBasliklari() : null),
       } });
-    } catch (e) {
-      // Bağlantı koptu: sunucu tam o anda uyumuş olabilir; uyandırıp bir kez daha dene.
+    } catch (e) { yanit = null; }
+    if (!yanit || yanit.status === 502 || yanit.status === 503) { // sunucu o anda uyumuş olabilir
       sunucuBilgi = null;
-      await sunucuyuUyandir();
+      await bekle(3000);
       continue;
     }
     if (yanit.status === 423) { // biz buradayken bakım başlamış
-      if (sunucuBilgi) sunucuBilgi.bakim = true;
+      sunucuBilgi.bakim = true;
       bakimUygula(true);
       throw new Error("Sitede şu an bakım var. Biraz sonra tekrar deneyin.");
     }
     kodHatali = yanit.status === 401;
-    if (yanit.status === 401) { localStorage.removeItem("erisimKodu"); continue; }
-    if (yanit.status === 502 || yanit.status === 503) { sunucuBilgi = null; await bekle(3000); await sunucuyuUyandir(); continue; }
-    if (!yanit.ok) {
-      let mesaj = "Bir hata oluştu (" + yanit.status + ").";
-      try { const j = await yanit.json(); if (j.detail) mesaj = j.detail; } catch (e) { /* mesaj aynı kalır */ }
-      throw new Error(mesaj);
-    }
-    sonGorulme = Date.now();
-    return { blob: await yanit.blob(), ad: dosyaAdiBul(yanit, yedekAd), yanit };
+    if (kodHatali) { localStorage.removeItem("erisimKodu"); continue; }
+    const j = await yanit.json().catch(() => ({}));
+    if (yanit.ok && j.no) return j.no;
+    throw new Error(typeof j.detail === "string" ? j.detail : `Bir hata oluştu (${yanit.status}).`);
   }
   const hata = new Error(kodHatali ? "Erişim kodu hatalı." : "Sunucu yanıt vermedi. Biraz sonra tekrar deneyin.");
   hata.kodHatali = kodHatali;
   throw hata;
 }
 
+// İşin adresinden okur; bağlantı koparsa bir süre dener, sunucu işi unuttuysa IsKayboldu atar.
+async function istenOku(adres, oku) {
+  for (let hata = 0; hata < 40; hata++) {
+    try {
+      const yanit = await fetch(adres, { cache: "no-store" });
+      if (yanit.status === 404) throw new IsKayboldu();
+      if (yanit.ok) { const sonuc = await oku(yanit); sonGorulme = Date.now(); return sonuc; }
+    } catch (e) { if (e instanceof IsKayboldu) throw e; }
+    await bekle(3000);
+  }
+  throw new Error("Bağlantı koptu. İnternetinizi kontrol edip tekrar deneyin.");
+}
+
+async function sunucudaIsle(arac, dosya, seviye, yaz, vazgecildi) {
+  yaz("Yükleniyor");
+  let icerik;
+  // Baştan belleğe alınır: buluttaki veya sonradan silinen dosya, yükleme ortasında belirsiz hata vermesin
+  try { icerik = new Blob([await dosya.arrayBuffer()], { type: dosya.type }); }
+  catch (e) { throw new Error("Dosya okunamadı. Önce cihazınıza indirip oradan seçin."); }
+  if (!icerik.size) throw new Error("Dosya boş.");
+  for (let deneme = 0; deneme < 3; deneme++) {
+    const adres = `${API}/is/${await isiGonder(arac, dosya, icerik, seviye)}`;
+    const sil = () => fetch(adres, { method: "DELETE", keepalive: true }).catch(() => {});
+    try {
+      for (let tur = 0; !vazgecildi(); tur++) {
+        const d = await istenOku(adres, (y) => y.json());
+        if (d.durum === "hata") throw new Error(d.hata);
+        if (d.durum === "hazir") return { blob: await istenOku(adres + "/dosya", (y) => y.blob()), ad: d.ad, uyari: d.uyari };
+        yaz(d.durum === "sirada" ? `Sırada, önünde ${d.onunde} dosya var` : ARACLAR[arac].fiil);
+        await bekle(tur < 5 ? 1000 : 2500);
+      }
+      return null;
+    } catch (e) {
+      if (!(e instanceof IsKayboldu)) throw e; // sunucu yeniden başlamış: dosya baştan yollanır
+      sunucuBilgi = null;
+      yaz("Yeniden yükleniyor");
+    } finally { sil(); }
+  }
+  throw new Error("Sunucu bu dosyayı bitiremedi. Daha az sayfalı bir dosyayla deneyin.");
+}
 // ---------- ZIP (birden çok sonucu tek dosyada indirmek için; sıkıştırmasız) ----------
 const CRC_TABLO = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
@@ -332,52 +363,50 @@ async function pdfleriBirlestir(liste) {
   for (const f of liste) {
     let kaynak;
     try { kaynak = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }); }
-    catch (e) { throw new Error(`"${f.name}" açılamadı. Dosya bozuk veya şifreli olabilir.`); }
-    const sayfalar = await cikti.copyPages(kaynak, kaynak.getPageIndices());
-    sayfalar.forEach((s) => cikti.addPage(s));
+    catch (e) { throw new Error(`"${f.name}" açılamadı. Dosya bozuk olabilir.`); }
+    // Kilitli PDF'in sayfaları birleşince boş çıkar; sessizce bozuk dosya vermeyelim
+    if (kaynak.isEncrypted) throw new Error(`"${f.name}" kilitli bir PDF, birleştirilemiyor. Onu listeden çıkarıp tekrar deneyin.`);
+    (await cikti.copyPages(kaynak, kaynak.getPageIndices())).forEach((s) => cikti.addPage(s));
   }
   return new Blob([await cikti.save()], { type: "application/pdf" });
 }
 
 async function resmiJpegYap(dosya) {
   const url = URL.createObjectURL(dosya);
+  const tuval = document.createElement("canvas");
   try {
-    const img = await new Promise((tamam, hata) => {
-      const i = new Image();
-      i.onload = () => tamam(i);
-      i.onerror = () => hata(new Error(`"${dosya.name}" okunamadı. Bu resim türü bu cihazda desteklenmiyor olabilir.`));
-      i.src = url;
-    });
-    const enFazla = 2480; // A4 için 300 dpi civarı
-    const oran = Math.min(1, enFazla / Math.max(img.naturalWidth, img.naturalHeight));
-    const g = Math.max(1, Math.round(img.naturalWidth * oran));
-    const y = Math.max(1, Math.round(img.naturalHeight * oran));
-    const tuval = document.createElement("canvas");
-    tuval.width = g; tuval.height = y;
+    const img = new Image();
+    img.src = url;
+    try { await img.decode(); }
+    catch (e) { throw new Error(`"${dosya.name}" açılamadı. Bu resim türü bu cihazda desteklenmiyor olabilir.`); }
+    const oran = Math.min(1, 2480 / Math.max(img.naturalWidth, img.naturalHeight)); // A4 için 300 dpi civarı
+    const g = tuval.width = Math.max(1, Math.round(img.naturalWidth * oran));
+    const y = tuval.height = Math.max(1, Math.round(img.naturalHeight * oran));
     const ctx = tuval.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, g, y);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, g, y); // saydam PNG siyah çıkmasın
     ctx.drawImage(img, 0, 0, g, y);
     const blob = await new Promise((r) => tuval.toBlob(r, "image/jpeg", 0.88));
+    if (!blob) throw new Error(`"${dosya.name}" işlenemedi. Daha az resimle deneyin.`);
     return { bayt: await blob.arrayBuffer(), g, y };
-  } finally { URL.revokeObjectURL(url); }
+  } finally {
+    URL.revokeObjectURL(url);
+    tuval.width = tuval.height = 0; // iPhone tuval belleğini geç bırakır; çok resimde biter
+  }
 }
 
-async function resimlerdenPdf(liste, benim) {
-  const { PDFDocument } = window.PDFLib;
-  const pdf = await PDFDocument.create();
-  const A4 = [595.28, 841.89], kenar = 24;
-  for (let i = 0; i < liste.length; i++) {
-    if (benim === kosu) ilerlemeYaz(`Resim hazırlanıyor (${i + 1}/${liste.length})…`);
-    const { bayt, g, y } = await resmiJpegYap(liste[i]);
-    const resim = await pdf.embedJpg(bayt);
-    const [sg, sy] = g > y ? [A4[1], A4[0]] : A4; // yatay resim → yatay sayfa
+async function resimlerdenPdf(liste, yaz) {
+  const pdf = await window.PDFLib.PDFDocument.create();
+  const kenar = 24;
+  for (const [i, dosya] of liste.entries()) {
+    yaz(`Resim hazırlanıyor (${i + 1}/${liste.length})…`);
+    const { bayt, g, y } = await resmiJpegYap(dosya);
+    const [sg, sy] = g > y ? [841.89, 595.28] : [595.28, 841.89]; // A4; yatay resim → yatay sayfa
     const olcek = Math.min((sg - 2 * kenar) / g, (sy - 2 * kenar) / y);
     const w = g * olcek, h = y * olcek;
-    pdf.addPage([sg, sy]).drawImage(resim, { x: (sg - w) / 2, y: (sy - h) / 2, width: w, height: h });
+    pdf.addPage([sg, sy]).drawImage(await pdf.embedJpg(bayt), { x: (sg - w) / 2, y: (sy - h) / 2, width: w, height: h });
   }
   return new Blob([await pdf.save()], { type: "application/pdf" });
 }
-
 // ---------- Arayüz ----------
 // Sayfadan çıkılınca süren iş bırakılır: sıradaki dosyalar gönderilmez, sonucu ekrana yazılmaz.
 function isiBirak() { kosu++; calisiyor = false; $("#dosya-girdi").disabled = false; }
@@ -632,6 +661,10 @@ function listeCiz() {
       li.dataset.durum = s.durum;
       if (s.durum === "tamam") {
         if (aktif === "sikistir") bo.textContent = kuculmeYaz(s);
+        if (s.uyari) {
+          const u = document.createElement("span"); u.className = "satir-hata"; u.textContent = s.uyari;
+          li.append(u);
+        }
         if (dosyalar.length > 1) {
           const l = document.createElement("a");
           l.className = "satir-indir"; l.href = s.url; l.download = s.ad; l.textContent = "İndir";
@@ -642,7 +675,7 @@ function listeCiz() {
         const h = document.createElement("span"); h.className = "satir-hata"; h.textContent = s.hata;
         li.append(h);
       } else {
-        bo.textContent = s.durum === "isleniyor" ? a.fiil + "…" : "Sırada";
+        bo.textContent = s.durum === "isleniyor" ? s.yazi + "…" : "Sırada";
       }
     }
     if (a.sirali && dosyalar.length > 1) {
@@ -698,44 +731,45 @@ function sonucGoster(blob, ad, aciklama, paylasilacak) {
 }
 
 // Seçilen dosyaları sunucuda işler. Biten her dosya hemen indirilebilir; biri hata verirse diğerleri sürer.
-async function topluIsle(a, benim) {
+async function topluIsle(arac, benim) {
   const sira = dosyalar.filter((f) => !bittiMi(f));
-  const ekAlanlar = a.seviye ? { seviye: document.querySelector('input[name="seviye"]:checked').value } : {};
+  const seviye = document.querySelector('input[name="seviye"]:checked').value;
+  const vazgecildi = () => benim !== kosu;
   sira.forEach((f) => isler.set(f, { durum: "bekliyor" }));
   listeCiz();
   ilerlemeYaz(sunucuBilgi ? "Yükleniyor…" : "Sunucu uyandırılıyor, bu ilk seferde 1 dakika kadar sürebilir…");
   try { await sunucuyuUyandir(); }
-  catch (e) { if (benim === kosu) sira.forEach(isiSil); throw e; }
+  catch (e) { if (!vazgecildi()) sira.forEach(isiSil); throw e; }
 
   let biten = 0;
-  const yaz = () => ilerlemeYaz(sira.length > 1 ? `${biten}/${sira.length} dosya tamamlandı…` : `Yükleniyor… ${a.fiil}…`);
   const isle = async (f) => {
-    isler.set(f, { durum: "isleniyor" });
-    listeCiz(); yaz();
-    let s, kodHatali = false;
+    const yaz = (yazi) => {
+      if (vazgecildi() || (isler.get(f) || {}).yazi === yazi) return;
+      isler.set(f, { durum: "isleniyor", yazi });
+      listeCiz();
+      ilerlemeYaz(sira.length > 1 ? `${biten}/${sira.length} dosya tamamlandı…` : yazi + "…");
+    };
+    let s;
     try {
-      const r = await sunucuyaGonder(a.yol, f, ekAlanlar, f.name.replace(/\.[^.]+$/, "") + a.ek);
-      s = { durum: "tamam", blob: r.blob, ad: r.ad, eski: +r.yanit.headers.get("X-Eski-Boyut") || f.size };
-    } catch (e) {
-      s = { durum: "hata", hata: e.message || "Bir hata oluştu." };
-      kodHatali = !!e.kodHatali;
-    }
-    if (benim !== kosu) return;
+      const r = await sunucudaIsle(arac, f, seviye, yaz, vazgecildi);
+      s = { durum: "tamam", eski: f.size, ...r };
+    } catch (e) { s = { durum: "hata", hata: e.message || "Bir hata oluştu.", kodHatali: e.kodHatali }; }
+    if (vazgecildi()) return;
     if (s.blob) s.url = URL.createObjectURL(s.blob);
     isler.set(f, s);
     biten++;
-    listeCiz(); yaz();
-    if (kodHatali) { sira.length = 0; dosyalar.filter((d) => !bittiMi(d)).forEach(isiSil); throw new Error(s.hata); }
+    listeCiz();
+    if (sira.length > 1) ilerlemeYaz(`${biten}/${sira.length} dosya tamamlandı…`);
+    if (s.kodHatali) { kuyruk.length = 0; dosyalar.filter((d) => !bittiMi(d)).forEach(isiSil); throw new Error(s.hata); }
   };
 
   // İlk dosya tek başına gider (erişim kodu bir kez sorulsun). Sonra ikişer ikişer:
-  // sunucu birini çevirirken sıradaki yüklenmiş olur. Küçük sunucuyu boğmamak için daha fazlası yok.
+  // sunucu birini çevirirken sıradaki yüklenmiş olur.
   const kuyruk = sira.slice();
   await isle(kuyruk.shift());
-  const isci = async () => { while (kuyruk.length && benim === kosu) await isle(kuyruk.shift()); };
+  const isci = async () => { while (kuyruk.length && !vazgecildi()) await isle(kuyruk.shift()); };
   await Promise.all([isci(), isci()]);
 }
-
 async function ozetGoster(benim) {
   const tamam = dosyalar.filter(bittiMi).map((f) => isler.get(f));
   const hatali = dosyalar.filter((f) => isler.has(f) && isler.get(f).durum === "hata");
@@ -765,26 +799,23 @@ async function ozetGoster(benim) {
 
 async function baslat() {
   if (calisiyor || !aktif) return;
-  const benim = ++kosu;
+  const benim = ++kosu, arac = aktif;
+  const yaz = (m) => { if (benim === kosu) ilerlemeYaz(m); };
   calisiyor = true;
   $("#dosya-girdi").disabled = true;
   $("#baslat").disabled = true;
   sonucuTemizle();
-  const a = ARACLAR[aktif];
   try {
-    if (a.sunucu) {
-      await topluIsle(a, benim);
+    if (ARACLAR[arac].sunucu) {
+      await topluIsle(arac, benim);
       if (benim === kosu) await ozetGoster(benim);
     } else {
       if (!window.PDFLib) throw new Error("Gerekli bileşen yüklenemedi. Sayfayı yenileyip tekrar deneyin.");
-      if (aktif === "birlestir") {
-        ilerlemeYaz("PDF'ler birleştiriliyor…");
-        const blob = await pdfleriBirlestir(dosyalar);
-        if (benim === kosu) sonucGoster(blob, "birlestirilmis.pdf");
-      } else if (aktif === "resim-pdf") {
-        const blob = await resimlerdenPdf(dosyalar, benim);
-        if (benim === kosu) sonucGoster(blob, "resimler.pdf", `Hazır: ${dosyalar.length} sayfalık PDF (${boyutYaz(blob.size)})`);
-      }
+      if (arac === "birlestir") yaz("PDF'ler birleştiriliyor…");
+      const blob = arac === "birlestir" ? await pdfleriBirlestir(dosyalar) : await resimlerdenPdf(dosyalar, yaz);
+      if (benim !== kosu) return;
+      if (arac === "birlestir") sonucGoster(blob, "birlestirilmis.pdf");
+      else sonucGoster(blob, "resimler.pdf", `Hazır: ${dosyalar.length} sayfalık PDF (${boyutYaz(blob.size)})`);
     }
   } catch (e) {
     if (benim === kosu) goster($("#hata"), e.message || "Bir hata oluştu.");
@@ -798,7 +829,6 @@ async function baslat() {
     }
   }
 }
-
 // ---------- Olaylar ----------
 document.querySelectorAll(".arac").forEach((b) => b.addEventListener("click", () => aracAc(b.dataset.arac)));
 document.querySelectorAll(".geri").forEach((b) => b.addEventListener("click", () => {

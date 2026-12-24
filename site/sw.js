@@ -1,6 +1,6 @@
 // Uygulama dosyalarını telefonda saklar; açılış hızlı olur.
 // Kodu değiştirdiğinizde SURUM'ü artırın ki herkese yeni sürüm gitsin.
-const SURUM = "v10";
+const SURUM = "v11";
 const DOSYALAR = [
   "./",
   "./index.html",
