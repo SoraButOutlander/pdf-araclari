@@ -4,18 +4,17 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     HOME=/tmp
 
-# LibreOffice (Word/PowerPoint/Excel -> PDF), Ghostscript (sıkıştırma),
+# LibreOffice (Word/PowerPoint/Excel -> PDF)
 # ve Office dosyalarının düzgün görünmesi için Calibri/Cambria/Arial uyumlu yazı tipleri.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libreoffice-writer libreoffice-impress libreoffice-calc \
-        ghostscript \
         fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py donustur.py ./
+COPY app.py donustur.py pdf_islem.py ./
 # Her aracı gerçek dosyayla dener; biri bozuksa kurulum durur, eski sürüm yayında kalır.
 RUN python donustur.py && python -c "import app"
 

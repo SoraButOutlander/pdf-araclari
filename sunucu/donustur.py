@@ -23,7 +23,8 @@ SURE = 600         # bir dosya en fazla bu kadar saniye sürebilir
 SAKLA = 15 * 60    # sorulmayan işin dosyaları bu kadar saniye sonra silinir
 SIRA_EN_FAZLA = 20
 LO_PROFIL = Path("/tmp/lo-profil")
-SEVIYELER = {"dusuk": "/printer", "orta": "/ebook", "yuksek": "/screen"}
+PDF_ISLEM = Path(__file__).with_name("pdf_islem.py")
+SEVIYELER = {"dusuk": (220, 85), "orta": (150, 75), "yuksek": (96, 50)}  # resimlerin dpi'ı ve JPEG kalitesi
 
 
 class IsHatasi(Exception):
@@ -49,19 +50,11 @@ def komut(*parcalar) -> str:
     if p.returncode == 0:
         return cikti
     print("HATA:", parcalar[0], p.returncode, cikti[-2000:], flush=True)
+    if "SIFRELI" in cikti or "Require password" in cikti:  # pdf_islem.py ve pdf2docx
+        raise IsHatasi("Bu PDF şifreli. Şifresini kaldırıp tekrar dene.")
     if p.returncode in (-9, 137):
         raise AgirIs("Dosya sunucuya ağır geldi. Daha az sayfalı bir dosyayla dene.")
     raise IsHatasi("Dönüştürülemedi. Dosya bozuk olabilir.")
-
-
-def pdf_kontrol(girdi: Path) -> None:
-    """Ghostscript şifreli PDF'te hata vermeden boş dosya üretiyor; o yüzden önce bakılır."""
-    cevap = komut("python", "-c", "import sys, pymupdf; d = pymupdf.open(sys.argv[1]); "
-                  "print('SIFRELI' if d.needs_pass else f'SAYFA:{d.page_count}')", girdi)
-    if "SIFRELI" in cevap:
-        raise IsHatasi("Bu PDF şifreli. Şifresini kaldırıp tekrar dene.")
-    if "SAYFA:0" in cevap:
-        raise IsHatasi("PDF'te sayfa bulunamadı. Dosya bozuk olabilir.")
 
 
 # ---------- Araçlar: (girdi, klasör, ad, seviye) -> (çıktı, uyarı) ----------
@@ -82,33 +75,24 @@ def office_pdf(girdi: Path, k: Path, ad: str, seviye: str):
 
 
 def sikistir(girdi: Path, k: Path, ad: str, seviye: str):
-    pdf_kontrol(girdi)
     cikti = k / "cikti.pdf"
-    komut("gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.5",
-          f"-dPDFSETTINGS={SEVIYELER.get(seviye, '/ebook')}", "-dDetectDuplicateImages=true",
-          "-dNOPAUSE", "-dBATCH", "-dSAFER", "-q", f"-sOutputFile={cikti}", girdi)
+    komut("python", PDF_ISLEM, "sikistir", girdi, cikti, *SEVIYELER.get(seviye, SEVIYELER["orta"]))
     # Zaten küçükse büyüyen kopyayı değil, dosyanın kendisini ver
     return (cikti if cikti.stat().st_size < girdi.stat().st_size else girdi), ""
 
 
 def pdf_resim(girdi: Path, k: Path, ad: str, seviye: str):
-    pdf_kontrol(girdi)
     sayfalar = k / "sayfalar"
     sayfalar.mkdir()
-    komut("gs", "-sDEVICE=jpeg", "-r150", "-dJPEGQ=85", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
-          "-dNOPAUSE", "-dBATCH", "-dSAFER", "-q", f"-sOutputFile={sayfalar / 'sayfa-%03d.jpg'}", girdi)
-    resimler = sorted(sayfalar.glob("*.jpg"))
-    if not resimler:
-        raise IsHatasi("PDF'te sayfa bulunamadı.")
+    komut("python", PDF_ISLEM, "resim", girdi, sayfalar)
     cikti = k / "sayfalar.zip"
     with zipfile.ZipFile(cikti, "w", zipfile.ZIP_STORED) as z:  # site bu ZIP'i sıkıştırmasız bekler
-        for r in resimler:
+        for r in sorted(sayfalar.iterdir()):
             z.write(r, f"{ad}-{r.name}")
     return cikti, ""
 
 
 def pdf_word(girdi: Path, k: Path, ad: str, seviye: str):
-    pdf_kontrol(girdi)
     cikti = k / "cikti.docx"
     kayit = komut("pdf2docx", "convert", girdi, cikti)
     if not cikti.exists():
@@ -199,13 +183,22 @@ def kendini_dene() -> None:
     word, uyari = pdf_word(pdf, k, "deneme", "")
     with zipfile.ZipFile(word) as z:
         assert "ırınga" in z.read("word/document.xml").decode() and not uyari
+    resimli, r = k / "resimli.pdf", Path(tempfile.mkdtemp())
+    komut("python", "-c", "import os, sys, pymupdf; d = pymupdf.open(); "
+          "p = pymupdf.Pixmap(pymupdf.csRGB, 2000, 2000, os.urandom(2000 * 2000 * 3), False); "
+          "d.new_page().insert_image((50, 50, 350, 350), pixmap=p); d.save(sys.argv[1])", resimli)
+    boylar = [sikistir(resimli, r, "r", s)[0].stat().st_size for s in ("dusuk", "orta", "yuksek")]
+    assert resimli.stat().st_size > boylar[0] > boylar[1] > boylar[2], boylar
+    shutil.rmtree(r)
     kilitli = k / "kilitli.pdf"
-    komut("gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4", "-dEncryptionR=3", "-dKeyLength=128",
-          "-sOwnerPassword=a", "-sUserPassword=b", "-dNOPAUSE", "-dBATCH", "-q", f"-sOutputFile={kilitli}", pdf)
+    komut("python", "-c", "import sys, pymupdf; pymupdf.open(sys.argv[1]).save(sys.argv[2], "
+          "encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw='b', owner_pw='a')", pdf, kilitli)
     bozuk = k / "bozuk.pdf"
     bozuk.write_bytes(b"%PDF-1.4\nbozuk")
     for dosya, beklenen in ((kilitli, "şifreli"), (bozuk, "bozuk")):
         for arac in (sikistir, pdf_resim, pdf_word):
+            shutil.rmtree(k / "sayfalar", ignore_errors=True)
+            (k / "cikti.docx").unlink(missing_ok=True)
             try:
                 arac(dosya, k, "x", "orta")
             except IsHatasi as e:
