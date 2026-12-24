@@ -8,7 +8,6 @@ yeni sürüm yayına çıkmaz, eskisi çalışmaya devam eder.)
 """
 
 import os
-import re
 import secrets
 import shutil
 import signal
@@ -52,9 +51,17 @@ def komut(*parcalar) -> str:
     print("HATA:", parcalar[0], p.returncode, cikti[-2000:], flush=True)
     if p.returncode in (-9, 137):
         raise AgirIs("Dosya sunucuya ağır geldi. Daha az sayfalı bir dosyayla dene.")
-    if re.search(r"requires? (a )?password", cikti, re.I):
-        raise IsHatasi("Bu PDF şifreli. Şifresini kaldırıp tekrar dene.")
     raise IsHatasi("Dönüştürülemedi. Dosya bozuk olabilir.")
+
+
+def pdf_kontrol(girdi: Path) -> None:
+    """Ghostscript şifreli PDF'te hata vermeden boş dosya üretiyor; o yüzden önce bakılır."""
+    cevap = komut("python", "-c", "import sys, pymupdf; d = pymupdf.open(sys.argv[1]); "
+                  "print('SIFRELI' if d.needs_pass else f'SAYFA:{d.page_count}')", girdi)
+    if "SIFRELI" in cevap:
+        raise IsHatasi("Bu PDF şifreli. Şifresini kaldırıp tekrar dene.")
+    if "SAYFA:0" in cevap:
+        raise IsHatasi("PDF'te sayfa bulunamadı. Dosya bozuk olabilir.")
 
 
 # ---------- Araçlar: (girdi, klasör, ad, seviye) -> (çıktı, uyarı) ----------
@@ -75,6 +82,7 @@ def office_pdf(girdi: Path, k: Path, ad: str, seviye: str):
 
 
 def sikistir(girdi: Path, k: Path, ad: str, seviye: str):
+    pdf_kontrol(girdi)
     cikti = k / "cikti.pdf"
     komut("gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.5",
           f"-dPDFSETTINGS={SEVIYELER.get(seviye, '/ebook')}", "-dDetectDuplicateImages=true",
@@ -84,6 +92,7 @@ def sikistir(girdi: Path, k: Path, ad: str, seviye: str):
 
 
 def pdf_resim(girdi: Path, k: Path, ad: str, seviye: str):
+    pdf_kontrol(girdi)
     sayfalar = k / "sayfalar"
     sayfalar.mkdir()
     komut("gs", "-sDEVICE=jpeg", "-r150", "-dJPEGQ=85", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
@@ -99,6 +108,7 @@ def pdf_resim(girdi: Path, k: Path, ad: str, seviye: str):
 
 
 def pdf_word(girdi: Path, k: Path, ad: str, seviye: str):
+    pdf_kontrol(girdi)
     cikti = k / "cikti.docx"
     kayit = komut("pdf2docx", "convert", girdi, cikti)
     if not cikti.exists():
@@ -192,12 +202,16 @@ def kendini_dene() -> None:
     kilitli = k / "kilitli.pdf"
     komut("gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4", "-dEncryptionR=3", "-dKeyLength=128",
           "-sOwnerPassword=a", "-sUserPassword=b", "-dNOPAUSE", "-dBATCH", "-q", f"-sOutputFile={kilitli}", pdf)
-    for arac in (sikistir, pdf_word):
-        try:
-            arac(kilitli, k, "kilitli", "orta")
-            raise AssertionError(f"{arac.__name__}: şifreli PDF hata vermeliydi")
-        except IsHatasi as e:
-            assert "şifreli" in str(e), e
+    bozuk = k / "bozuk.pdf"
+    bozuk.write_bytes(b"%PDF-1.4\nbozuk")
+    for dosya, beklenen in ((kilitli, "şifreli"), (bozuk, "bozuk")):
+        for arac in (sikistir, pdf_resim, pdf_word):
+            try:
+                arac(dosya, k, "x", "orta")
+            except IsHatasi as e:
+                assert beklenen in str(e), e
+            else:
+                raise AssertionError(f"{arac.__name__}: {dosya.name} hata vermeliydi")
     klasor = Path(tempfile.mkdtemp())
     no = ekle("sikistir", klasor, shutil.copy(pdf, klasor / "girdi.pdf"), "deneme", "orta")
     while durum(no)["durum"] in ("sirada", "isleniyor"):
