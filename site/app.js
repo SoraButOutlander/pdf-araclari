@@ -4,10 +4,10 @@ const API = ((window.APP_CONFIG && window.APP_CONFIG.API_URL) || "").replace(/\/
 const $ = (s) => document.querySelector(s);
 
 // ---------- Alttaki yazılar (panelden düzenlenir) ----------
-// İki saatte bir sırayla değişir; saat herkeste aynı olduğu için herkes aynı anda aynısını görür.
+// Saatte bir sırayla değişir; saat herkeste aynı olduğu için herkes aynı anda aynısını görür.
 function yaziSec() {
   const s = document.querySelectorAll("#yazilar .siir");
-  const n = Math.floor(Date.now() / 7200000) % (s.length || 1);
+  const n = Math.floor(Date.now() / 3600000) % (s.length || 1);
   s.forEach((p, i) => { p.hidden = i !== n; });
 }
 function yazilariCiz(liste) {
