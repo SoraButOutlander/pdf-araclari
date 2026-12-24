@@ -11,8 +11,8 @@ import pymupdf
 
 def resmi_kucult(d, xref: int, kenar: int, kalite: int) -> None:
     eski = len(d.xref_stream_raw(xref))
-    # Küçük resimlerde kazanç yok; Mask/Matte renge bağlı saydamlıktır, JPEG onu bozar
-    if eski < 10_000 or d.xref_get_key(xref, "Mask")[0] == "array":
+    # Küçük resimlerde kazanç yok; Mask/Matte saydamlığını JPEG bozar, OC gizli katmandır
+    if eski < 10_000 or d.xref_get_key(xref, "Mask")[0] != "null" or d.xref_get_key(xref, "OC")[0] != "null":
         return
     maske = d.xref_get_key(xref, "SMask")
     if maske[0] == "xref" and d.xref_get_key(int(maske[1].split()[0]), "Matte")[0] != "null":
@@ -29,12 +29,12 @@ def resmi_kucult(d, xref: int, kenar: int, kalite: int) -> None:
     yeni = p.tobytes("jpeg", jpg_quality=kalite)
     if len(yeni) > eski * 0.9:
         return
+    # Kayıt baştan yazılır: eski anahtara "null" vermek yetmiyor, Windows'un okuyucusu o resmi göstermiyor
+    d.update_object(xref, f"<</Type/XObject/Subtype/Image/Width {p.width}/Height {p.height}/BitsPerComponent 8"
+                          f"/ColorSpace/{'DeviceGray' if gri else 'DeviceRGB'}"
+                          f"{'/SMask ' + maske[1] if maske[0] == 'xref' else ''}>>")
     d.update_stream(xref, yeni, compress=False)
-    for anahtar, deger in (("Filter", "/DCTDecode"), ("DecodeParms", "null"), ("Decode", "null"),
-                           ("Width", str(p.width)), ("Height", str(p.height)), ("BitsPerComponent", "8"),
-                           ("ColorSpace", "/DeviceGray" if gri else "/DeviceRGB")):
-        d.xref_set_key(xref, anahtar, deger)
-
+    d.xref_set_key(xref, "Filter", "/DCTDecode")
 
 def main() -> None:
     is_adi, girdi, cikti, *ayar = sys.argv[1:]

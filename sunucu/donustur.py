@@ -191,8 +191,11 @@ def kendini_dene() -> None:
           "d.new_page().insert_image((50, 50, 350, 350), pixmap=p); "
           "s = pymupdf.Pixmap(pymupdf.csRGB, 500, 500, os.urandom(500 * 500 * 4), True); "
           "d[0].insert_image((50, 400, 200, 550), pixmap=s); d.save(sys.argv[1])", resimli)
-    boylar = [sikistir(resimli, r, "r", s)[0].stat().st_size for s in ("dusuk", "orta", "yuksek")]
     assert "atlandı" not in komut("python", PDF_ISLEM, "sikistir", resimli, r / "x.pdf", *SEVIYELER["orta"])
+    kayitlar = komut("python", "-c", "import sys, pymupdf; d = pymupdf.open(sys.argv[1]); "
+                     "print(*(d.xref_object(r[0], compressed=True) for r in d.get_page_images(0)), sep='\\n')", r / "x.pdf")
+    assert kayitlar.count("/DCTDecode") == 2 and "/SMask" in kayitlar and "null" not in kayitlar, kayitlar
+    boylar = [sikistir(resimli, r, "r", s)[0].stat().st_size for s in ("dusuk", "orta", "yuksek")]
     assert resimli.stat().st_size > boylar[0] > boylar[1] > boylar[2], boylar
     shutil.rmtree(r)
     kilitli = k / "kilitli.pdf"
