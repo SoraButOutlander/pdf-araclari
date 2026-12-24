@@ -12,7 +12,7 @@ services:
       - key: ACCESS_CODE   # sınıfa vereceğiniz erişim kodu; kurulumda sorulur
         sync: false
       - key: MAX_MB
-        value: "50"
+        value: "100"
       - key: DATABASE_URL     # Neon'dan alınan bağlantı adresi (geri bildirim mesajları için)
         sync: false
       # Kullanıcı girişi (pjs) sunucu kodunda tanımlı. Şifreyi değiştirmek istersen

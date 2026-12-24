@@ -22,7 +22,7 @@ pdf-araclari/
 ├── site/            ← Uygulama (telefona kurulan kısım)
 │   ├── config.js    ← Sunucu adresi burada
 │   └── yonetim.html ← Geri bildirimleri okuduğun sayfa (sadece senin şifrenle açılır)
-└── sunucu/          ← Dönüştürme sunucusu (LibreOffice + Ghostscript)
+└── sunucu/          ← Dönüştürme sunucusu (LibreOffice + PyMuPDF)
 ```
 
 ---
@@ -64,7 +64,7 @@ Geri bildirim mesajlarının kalıcı olarak saklanacağı yer burası. (Render'
 2. Render GitHub'a erişim isterse `pdf-araclari` deposuna izin ver.
 3. Üstteki **New +** → **Blueprint**.
 4. `pdf-araclari` deposunu seç → **Connect**.
-5. Render `render.yaml` dosyasını okuyup iki servis gösterir: `pdf-sunucu` ve `pdf-araclari`.
+5. Render `render.yaml` dosyasını okuyup iki servis gösterir: `pdf-sunucu` ve `hempdf`.
 6. İki değer sorar:
    - **ACCESS_CODE:** Sınıfa vereceğin bir kod, örneğin `hemsire2026`. Linki bulan yabancıların sunucunu kullanmasını engeller. İstemiyorsan boş bırakabilirsin.
    - **DATABASE_URL:** 2. adımda Neon'dan kopyaladığın `postgresql://...` adresinin tamamı.
@@ -88,19 +88,19 @@ Geri bildirim mesajlarının kalıcı olarak saklanacağı yer burası. (Render'
 
 ## 5. Adım: Uygulamayı aç ve paylaş
 
-1. Render panelinde **pdf-araclari** servisine tıkla. Adresi şuna benzer: `https://pdf-araclari.onrender.com`
+1. Render panelinde **hempdf** servisine tıkla. Adresi şuna benzer: `https://hempdf.onrender.com`
 2. Bu adresi aç, bir Word dosyasını PDF'e çevirerek dene.
 3. Linki ve erişim kodunu sınıf grubuna at. Örnek mesaj:
 
 > 📄 Word/PowerPoint → PDF, PDF sıkıştırma ve birleştirme için uygulamamız:
-> https://pdf-araclari.onrender.com
+> https://hempdf.onrender.com
 > Erişim kodu: hemsire2026
 > Telefona uygulama olarak eklemek için aşağıdaki adımlara bakın 👇
 
 ## Geri bildirimleri okuma
 
 Sitenin adresinin sonuna `/yonetim.html` ekle, örneğin:
-`https://pdf-araclari.onrender.com/yonetim.html`
+`https://hempdf.onrender.com/yonetim.html`
 
 - Ya da sitenin sol altındaki **🔒** balonuna dokun.
 - Kullanıcı adı `pjs` ve şifrenle giriş yap. (İlk girişte sunucu şifreyi kontrol ederken birkaç saniye bekleyebilir.)
@@ -125,7 +125,7 @@ Linki aç → adres çubuğunun sağındaki **yükle** simgesi (⊕ veya bilgisa
 ## Bilmen gerekenler
 
 - **İlk kullanımda bekleme:** Sunucu 15 dakika kimse kullanmazsa uyur. Sonraki ilk kişi ~1 dakika bekler, sonrası hızlıdır.
-- **Dosya boyutu sınırı:** 50 MB (Birleştirme ve Resim → PDF'te sınır yok). Ücretsiz sunucunun belleği az (512 MB): 25 MB'ı aşan, çok resimli PowerPoint dosyaları dönüştürülürken hata verebilir. O zaman PowerPoint'te "Resimleri sıkıştır" ile küçültüp tekrar deneyin. Sınırı değiştirmek için: Render → **pdf-sunucu** → **Environment** → `MAX_MB`.
+- **Dosya boyutu sınırı:** 100 MB (Birleştirme ve Resim → PDF'te sınır yok). Ücretsiz sunucunun belleği az (512 MB): 25 MB'ı aşan, çok resimli PowerPoint dosyaları dönüştürülürken hata verebilir. O zaman PowerPoint'te "Resimleri sıkıştır" ile küçültüp tekrar deneyin. Sınırı değiştirmek için: Render → **pdf-sunucu** → **Environment** → `MAX_MB`.
 - **Sıra:** Aynı anda iki kişi dönüştürme yaparsa ikinci kişi birincinin bitmesini bekler (birkaç saniye). 50 kişi için yeterli.
 - **Yazı tipleri:** Calibri, Cambria, Arial ve Times New Roman yerine ölçüleri birebir aynı ücretsiz eşdeğerleri kullanılır; sayfa düzeni bozulmaz. Çok özel yazı tipleri biraz farklı görünebilir.
 - **Gizlilik:** Yüklenen dosya ve sonucu, indirme biter bitmez sunucudan silinir. İndirme yarıda kalırsa en geç 20 dakika içinde otomatik temizlik siler. Sunucu uyuduğunda diski de tamamen sıfırlanır. Dosyalar hiçbir yere kaydedilmez, yedeklenmez, kayıtlara (log) da yazılmaz.
@@ -139,6 +139,6 @@ Linki aç → adres çubuğunun sağındaki **yükle** simgesi (⊕ veya bilgisa
 
 ## Lisans notu
 
-Sunucu, PDF sıkıştırma için Ghostscript kullanır. Ghostscript'in lisansı (AGPL), herkese açık bir hizmette kaynak kodunun da erişilebilir olmasını ister. GitHub deposunu **Public** yapmak bunu karşılar. Kodda gizli bir bilgi yok; erişim kodu GitHub'da değil, Render'da durur.
+Sunucu, PDF işlemleri için PyMuPDF kullanır. PyMuPDF'in lisansı (AGPL), herkese açık bir hizmette kaynak kodunun da erişilebilir olmasını ister. GitHub deposunu **Public** yapmak bunu karşılar. Kodda gizli bir bilgi yok; erişim kodu GitHub'da değil, Render'da durur.
 
 Birleştirme ve Resim → PDF araçları pdf-lib kütüphanesini kullanır (MIT lisansı, `site/vendor/` içinde).
