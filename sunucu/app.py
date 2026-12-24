@@ -2,10 +2,10 @@
 
 Uç noktalar:
   GET  /saglik              -> sunucu ayakta mı (uyandırma için)
-  POST /office-pdf          -> Word / PowerPoint / Excel -> PDF (LibreOffice)
-  POST /sikistir            -> PDF sıkıştırma (Ghostscript)
-  POST /pdf-resim           -> PDF sayfalarını JPG yapıp ZIP olarak döndürür
-  POST /pdf-word            -> PDF -> düzenlenebilir Word (pdf2docx)
+  POST /is/{arac}           -> dosyayı sıraya alır, iş numarası döner (araçlar: donustur.py)
+  GET  /is/{no}             -> işin durumu
+  GET  /is/{no}/dosya       -> biten işin sonucu
+  DELETE /is/{no}           -> işi ve dosyalarını siler
   POST /geri-bildirim       -> anonim şikayet/öneri kaydı (Neon veritabanına)
   GET  /mesajlar            -> şikayet/önerileri listeler (yönetici şifresiyle)
   DELETE /mesajlar/{id}     -> bir mesajı siler (yönetici şifresiyle)
@@ -24,21 +24,21 @@ import os
 import re
 import secrets
 import shutil
-import subprocess
 import tempfile
 import threading
 import time
-import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
 import psycopg
-from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-MAX_MB = int(os.getenv("MAX_MB", "50"))
+import donustur
+
+MAX_MB = int(os.getenv("MAX_MB", "100"))
 ACCESS_CODE = os.getenv("ACCESS_CODE", "").strip()
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 # Kullanıcı girişi (geri bildirimleri okumak için).
@@ -59,14 +59,12 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
 ADMIN2_USERNAME = os.getenv("ADMIN2_USERNAME", "").strip()
 ADMIN2_PASSWORD = os.getenv("ADMIN2_PASSWORD", "").strip()
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
-LO_PROFILE = "file:///tmp/lo-profile"
 
 OFFICE_EXT = {
     ".doc", ".docx", ".odt", ".rtf", ".txt",
     ".ppt", ".pptx", ".pps", ".ppsx", ".odp",
     ".xls", ".xlsx", ".ods", ".csv",
 }
-LEVELS = {"dusuk": "/printer", "orta": "/ebook", "yuksek": "/screen"}
 
 app = FastAPI(title="PDF Araçları")
 app.add_middleware(
@@ -74,11 +72,7 @@ app.add_middleware(
     allow_origins=ORIGINS,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition", "X-Eski-Boyut", "X-Yeni-Boyut"],
 )
-
-# Ücretsiz sunucuda bellek az: aynı anda tek ağır iş çalışsın, diğerleri sırada beklesin.
-is_kilidi = asyncio.Semaphore(1)
 
 
 def kod_kontrol(kod: str | None) -> None:
@@ -86,15 +80,18 @@ def kod_kontrol(kod: str | None) -> None:
         raise HTTPException(401, "Erişim kodu hatalı.")
 
 
-async def kaydet(dosya: UploadFile, klasor: Path, izinli: set[str]) -> tuple[Path, str]:
+async def kaydet(dosya: UploadFile, klasor: Path, office: bool) -> tuple[Path, str]:
     ad = Path(dosya.filename or "dosya").name
-    uzanti = Path(ad).suffix.lower()
-    if uzanti not in izinli:
+    uzanti = Path(ad).suffix.lower() if office else ".pdf"
+    if office and uzanti not in OFFICE_EXT:
         raise HTTPException(400, f"Bu dosya türü desteklenmiyor: {uzanti or 'uzantısız'}")
     hedef = klasor / f"girdi{uzanti}"
     boyut = 0
     with hedef.open("wb") as f:
         while parca := await dosya.read(1024 * 1024):
+            # PDF mi diye ada değil içeriğe bakılır; telefon bazen uzantısız yollar
+            if not office and boyut == 0 and b"%PDF" not in parca[:1024]:
+                raise HTTPException(400, "Bu dosya PDF değil veya bozuk.")
             boyut += len(parca)
             if boyut > MAX_MB * 1024 * 1024:
                 raise HTTPException(413, f"Dosya {MAX_MB} MB'tan büyük olamaz.")
@@ -104,77 +101,14 @@ async def kaydet(dosya: UploadFile, klasor: Path, izinli: set[str]) -> tuple[Pat
     return hedef, Path(ad).stem or "dosya"
 
 
-def calistir(komut: list[str], zaman_asimi: int = 240) -> None:
-    try:
-        sonuc = subprocess.run(komut, capture_output=True, timeout=zaman_asimi)
-    except subprocess.TimeoutExpired:
-        raise HTTPException(504, "İşlem çok uzun sürdü. Daha küçük bir dosya deneyin.")
-    if sonuc.returncode != 0:
-        print("HATA:", komut[0], sonuc.stderr.decode(errors="ignore")[-2000:], flush=True)
-        raise HTTPException(500, "Dönüştürme başarısız oldu. Dosya bozuk veya şifreli olabilir.")
-
-
-def yeni_klasor() -> Path:
-    return Path(tempfile.mkdtemp(prefix="is-"))
-
-
-def temizle(klasor: Path) -> None:
-    shutil.rmtree(klasor, ignore_errors=True)
-
-
-# LibreOffice aynı profili iki işlem aynı anda kullanırsa takılır; ısınma dahil hep sırayla.
-lo_kilidi = threading.Lock()
-
-
-def libreoffice_pdf(girdi: Path, cikti_klasoru: Path) -> Path:
-    cikti_klasoru.mkdir(exist_ok=True)
-    with lo_kilidi:
-        calistir([
-            "soffice", "--headless", "--norestore", "--nolockcheck", "--nodefault",
-            f"-env:UserInstallation={LO_PROFILE}",
-            "--convert-to", "pdf", "--outdir", str(cikti_klasoru), str(girdi),
-        ])
-    cikti = cikti_klasoru / (girdi.stem + ".pdf")
-    if not cikti.exists():
-        raise HTTPException(500, "Dönüştürme başarısız oldu.")
-    return cikti
-
-
-def eski_dosyalari_sil(en_fazla_dakika: int = 15) -> None:
-    """Normalde her iş bitince klasörü hemen silinir. Kullanıcı indirme sırasında sayfayı
-    kapatırsa bu adım atlanabilir; bu süpürücü öyle kalan her şeyi en geç birkaç dakikada siler."""
-    sinir = time.time() - en_fazla_dakika * 60
-    for klasor in Path(tempfile.gettempdir()).glob("is-*"):
-        try:
-            if klasor.stat().st_mtime < sinir:
-                temizle(klasor)
-        except FileNotFoundError:
-            pass
-
-
 @app.on_event("startup")
 def supurucu_baslat() -> None:
+    """Site sonucu alınca dosyaları sildirir; sayfası kapananlarınkini bu siler."""
     def _dongu() -> None:
         while True:
-            eski_dosyalari_sil()
-            time.sleep(5 * 60)
+            time.sleep(60)
+            donustur.supur()
     threading.Thread(target=_dongu, daemon=True).start()
-
-
-@app.on_event("startup")
-def isit() -> None:
-    """LibreOffice ilk çalışmada profil oluşturur (birkaç saniye). Bunu açılışta arka planda yap."""
-    def _isit() -> None:
-        k = yeni_klasor()
-        try:
-            (k / "bos.txt").write_text("isinma")
-            libreoffice_pdf(k / "bos.txt", k)
-        except Exception as e:  # ısınma başarısız olsa da sunucu çalışmaya devam eder
-            print("Isınma atlandı:", e, flush=True)
-        finally:
-            temizle(k)
-    threading.Thread(target=_isit, daemon=True).start()
-
 
 # ---------------------------------------------------------------------------
 # Panelden yönetilen ayarlar: bakım modu ve ana sayfadaki indirme linkleri.
@@ -294,31 +228,9 @@ async def saglik() -> dict:
     }
 
 
-@app.post("/office-pdf")
-async def office_pdf(
-    arka: BackgroundTasks,
-    dosya: UploadFile = File(...),
-    x_erisim_kodu: str | None = Header(None),
-    x_yonetici_kullanici: str | None = Header(None),
-    x_yonetici_sifre: str | None = Header(None),
-):
-    await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
-    kod_kontrol(x_erisim_kodu)
-    k = yeni_klasor()
-    arka.add_task(temizle, k)
-    try:
-        girdi, ad = await kaydet(dosya, k, OFFICE_EXT)
-        async with is_kilidi:
-            cikti = await asyncio.to_thread(libreoffice_pdf, girdi, k / "cikti")
-    except Exception:
-        temizle(k)
-        raise
-    return FileResponse(cikti, media_type="application/pdf", filename=f"{ad}.pdf")
-
-
-@app.post("/sikistir")
-async def sikistir(
-    arka: BackgroundTasks,
+@app.post("/is/{arac}", status_code=202)
+async def is_al(
+    arac: str,
     dosya: UploadFile = File(...),
     seviye: str = Form("orta"),
     x_erisim_kodu: str | None = Header(None),
@@ -327,96 +239,39 @@ async def sikistir(
 ):
     await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
     kod_kontrol(x_erisim_kodu)
-    ayar = LEVELS.get(seviye, "/ebook")
-    k = yeni_klasor()
-    arka.add_task(temizle, k)
+    if arac not in donustur.ARACLAR:
+        raise HTTPException(400, "Böyle bir araç yok.")
+    if donustur.dolu_mu():
+        raise HTTPException(429, "Sunucu şu an çok yoğun. Birkaç dakika sonra tekrar dene.")
+    klasor = Path(tempfile.mkdtemp(prefix="is-"))
     try:
-        girdi, ad = await kaydet(dosya, k, {".pdf"})
-        cikti = k / "cikti.pdf"
-        async with is_kilidi:
-            await asyncio.to_thread(calistir, [
-                "gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.5",
-                f"-dPDFSETTINGS={ayar}", "-dDetectDuplicateImages=true",
-                "-dNOPAUSE", "-dQUIET", "-dBATCH", "-dSAFER",
-                f"-sOutputFile={cikti}", str(girdi),
-            ])
-    except Exception:
-        temizle(k)
+        girdi, ad = await kaydet(dosya, klasor, office=arac == "office")
+    except BaseException:  # yükleme yarıda kesilse de dosya kalmasın
+        shutil.rmtree(klasor, ignore_errors=True)
         raise
-    eski, yeni = girdi.stat().st_size, cikti.stat().st_size
-    # Sıkıştırılmış hali daha büyük çıktıysa orijinali geri ver.
-    sonuc = cikti if yeni < eski else girdi
-    return FileResponse(
-        sonuc,
-        media_type="application/pdf",
-        filename=f"{ad}-kucuk.pdf",
-        headers={"X-Eski-Boyut": str(eski), "X-Yeni-Boyut": str(min(eski, yeni))},
-    )
+    return {"no": donustur.ekle(arac, klasor, girdi, ad, seviye)}
 
 
-@app.post("/pdf-resim")
-async def pdf_resim(
-    arka: BackgroundTasks,
-    dosya: UploadFile = File(...),
-    x_erisim_kodu: str | None = Header(None),
-    x_yonetici_kullanici: str | None = Header(None),
-    x_yonetici_sifre: str | None = Header(None),
-):
-    await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
-    kod_kontrol(x_erisim_kodu)
-    k = yeni_klasor()
-    arka.add_task(temizle, k)
-    try:
-        girdi, ad = await kaydet(dosya, k, {".pdf"})
-        sayfalar = k / "sayfalar"
-        sayfalar.mkdir()
-        async with is_kilidi:
-            await asyncio.to_thread(calistir, [
-                "gs", "-sDEVICE=jpeg", "-r150", "-dJPEGQ=85",
-                "-dNOPAUSE", "-dQUIET", "-dBATCH", "-dSAFER",
-                f"-sOutputFile={sayfalar / 'sayfa-%03d.jpg'}", str(girdi),
-            ])
-        zip_yolu = k / "sayfalar.zip"
-        with zipfile.ZipFile(zip_yolu, "w", zipfile.ZIP_STORED) as z:
-            for s in sorted(sayfalar.glob("*.jpg")):
-                z.write(s, f"{ad}-{s.name}")
-    except Exception:
-        temizle(k)
-        raise
-    return FileResponse(zip_yolu, media_type="application/zip", filename=f"{ad}-sayfalar.zip")
+@app.get("/is/{no}")
+async def is_durumu(no: str):
+    d = donustur.durum(no)
+    if not d:
+        raise HTTPException(404, "İş bulunamadı.")
+    return d
 
 
-@app.post("/pdf-word")
-async def pdf_word(
-    arka: BackgroundTasks,
-    dosya: UploadFile = File(...),
-    x_erisim_kodu: str | None = Header(None),
-    x_yonetici_kullanici: str | None = Header(None),
-    x_yonetici_sifre: str | None = Header(None),
-):
-    await bakim_kontrol(x_yonetici_kullanici, x_yonetici_sifre)
-    kod_kontrol(x_erisim_kodu)
-    k = yeni_klasor()
-    arka.add_task(temizle, k)
-    try:
-        girdi, ad = await kaydet(dosya, k, {".pdf"})
-        cikti = k / "cikti.docx"
-        async with is_kilidi:
-            # Ayrı işlem: iş bitince belleği geri verir.
-            # raw_exceptions: çevrilemeyen sayfa sessizce atlanmasın, hata versin.
-            await asyncio.to_thread(calistir, [
-                "pdf2docx", "convert", str(girdi), str(cikti), "--raw_exceptions=True",
-            ])
-        if not cikti.exists():
-            raise HTTPException(500, "Dönüştürme başarısız oldu.")
-    except Exception:
-        temizle(k)
-        raise
-    return FileResponse(
-        cikti,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename=f"{ad}.docx",
-    )
+@app.get("/is/{no}/dosya")
+async def is_dosyasi(no: str):
+    i = donustur.isler.get(no)
+    if not i or i["durum"] != "hazir":
+        raise HTTPException(404, "Dosya bulunamadı.")
+    return FileResponse(i["cikti"], media_type=i["tur"], filename=i["ad"])
+
+
+@app.delete("/is/{no}")
+async def is_sil(no: str):
+    donustur.sil(no)
+    return {"ok": True}
 
 # ---------------------------------------------------------------------------
 # Anonim şikayet / öneri

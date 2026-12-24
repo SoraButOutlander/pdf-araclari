@@ -15,7 +15,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py .
+COPY app.py donustur.py ./
+# Her aracı gerçek dosyayla dener; biri bozuksa kurulum durur, eski sürüm yayında kalır.
+RUN python donustur.py && python -c "import app"
 
 # Render PORT değişkenini kendisi verir; yerelde 8000 kullanılır.
 # --no-access-log: kimin hangi isteği attığı (IP adresleri) kayda geçmesin.
