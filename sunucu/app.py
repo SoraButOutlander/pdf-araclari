@@ -120,7 +120,7 @@ VARSAYILAN_LINKLER = [
     {"ad": "📓 Notion İndirme Linki", "adres": "https://dolomite-banjo-3dc.notion.site/Avrasya-Hem-irelik-1-415c79252af2806c8223efbf3c527c5e"},
 ]
 LINK_EN_FAZLA = 8
-# Ana sayfanın altında iki saatte bir sırayla değişen yazılar (index.html'deki yedeklerle aynı)
+# Ana sayfanın altında saatte bir sırayla değişen yazılar (index.html'deki yedeklerle aynı)
 VARSAYILAN_YAZILAR = [
     "Sanma şâhım / herkesi sen / sâdıkâne / yâr olur\nHerkesi sen / dost mu sandın / belki ol / ağyâr olur\n"
     "Sâdıkâne / belki ol / bu âlemde / dildâr olur\nYâr olur / ağyâr olur / dildâr olur / serdâr olur",

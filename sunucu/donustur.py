@@ -24,7 +24,7 @@ SAKLA = 15 * 60    # sorulmayan işin dosyaları bu kadar saniye sonra silinir
 SIRA_EN_FAZLA = 20
 LO_PROFIL = Path("/tmp/lo-profil")
 PDF_ISLEM = Path(__file__).with_name("pdf_islem.py")
-SEVIYELER = {"dusuk": (220, 85), "orta": (150, 75), "yuksek": (96, 50)}  # resimlerin dpi'ı ve JPEG kalitesi
+SEVIYELER = {"dusuk": (2500, 82), "orta": (1750, 70), "yuksek": (1100, 45)}  # resmin uzun kenarı (piksel), JPEG kalitesi
 
 
 class IsHatasi(Exception):
@@ -76,7 +76,9 @@ def office_pdf(girdi: Path, k: Path, ad: str, seviye: str):
 
 def sikistir(girdi: Path, k: Path, ad: str, seviye: str):
     cikti = k / "cikti.pdf"
-    komut("python", PDF_ISLEM, "sikistir", girdi, cikti, *SEVIYELER.get(seviye, SEVIYELER["orta"]))
+    kayit = komut("python", PDF_ISLEM, "sikistir", girdi, cikti, *SEVIYELER.get(seviye, SEVIYELER["orta"]))
+    if kayit.strip():
+        print(kayit, flush=True)
     # Zaten küçükse büyüyen kopyayı değil, dosyanın kendisini ver
     return (cikti if cikti.stat().st_size < girdi.stat().st_size else girdi), ""
 
@@ -186,8 +188,11 @@ def kendini_dene() -> None:
     resimli, r = k / "resimli.pdf", Path(tempfile.mkdtemp())
     komut("python", "-c", "import os, sys, pymupdf; d = pymupdf.open(); "
           "p = pymupdf.Pixmap(pymupdf.csRGB, 2000, 2000, os.urandom(2000 * 2000 * 3), False); "
-          "d.new_page().insert_image((50, 50, 350, 350), pixmap=p); d.save(sys.argv[1])", resimli)
+          "d.new_page().insert_image((50, 50, 350, 350), pixmap=p); "
+          "s = pymupdf.Pixmap(pymupdf.csRGB, 500, 500, os.urandom(500 * 500 * 4), True); "
+          "d[0].insert_image((50, 400, 200, 550), pixmap=s); d.save(sys.argv[1])", resimli)
     boylar = [sikistir(resimli, r, "r", s)[0].stat().st_size for s in ("dusuk", "orta", "yuksek")]
+    assert "atlandı" not in komut("python", PDF_ISLEM, "sikistir", resimli, r / "x.pdf", *SEVIYELER["orta"])
     assert resimli.stat().st_size > boylar[0] > boylar[1] > boylar[2], boylar
     shutil.rmtree(r)
     kilitli = k / "kilitli.pdf"
