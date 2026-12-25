@@ -316,7 +316,16 @@
   #ara-durum:empty { margin: 0; }
   .duyurular { padding: 16px; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; }
   .duyurular[hidden] { display: none; }
-  .duyurular h2 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 600; }
+  .duyurular h2 { margin: 0; flex: 1; font-size: 1.25rem; font-weight: 600; }
+  .duyuru-ust { display: flex; align-items: center; gap: 8px; margin: -8px -8px 0 0; }
+  #duyuru-durum { color: var(--soluk); font-size: .8rem; }
+  #duyuru-yenile { min-width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--vurgu); font: inherit; font-size: .85rem; cursor: pointer; }
+  /* Durum yazısı çıkınca "Yenile" çekilir; dar telefonda ikisi yan yana sığmaz */
+  #duyuru-durum:not(:empty) + #duyuru-yenile span { display: none; }
+  #duyuru-yenile:disabled { opacity: .5; cursor: default; }
+  #duyuru-yenile:disabled svg { animation: don 1s linear infinite; }
+  @keyframes don { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #duyuru-yenile:disabled svg { animation: none; } }
   .duyurular ul { list-style: none; margin: 0; padding: 0; }
   .duyurular li + li { border-top: 1px solid var(--cizgi); }
   .duyurular a { color: var(--yazi); text-decoration: none; }
@@ -400,7 +409,11 @@
     </details>
     <!-- Liste fakültenin sitesinden gelir (app.js); alınamazsa bölüm hiç görünmez. -->
     <section class="duyurular" id="duyurular" aria-labelledby="duyuru-baslik" hidden>
-      <h2 id="duyuru-baslik">SBF Duyuruları</h2>
+      <div class="duyuru-ust">
+        <h2 id="duyuru-baslik">SBF Duyuruları</h2>
+        <span id="duyuru-durum" role="status"></span>
+        <button id="duyuru-yenile" type="button" aria-label="Duyuruları yenile" title="Duyuruları yenile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>Yenile</span></button>
+      </div>
       <ul id="duyuru-liste"></ul>
       <button class="tumu" id="duyuru-fazla" type="button">Daha fazla göster</button>
       <a class="tumu" href="https://sbf.avrasya.edu.tr/" target="_blank" rel="noopener noreferrer">Fakülte sitesinde gör</a>

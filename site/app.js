@@ -556,19 +556,28 @@ $("#duyuru-fazla").addEventListener("click", (e) => {
   document.querySelectorAll("#duyuru-liste li").forEach((li, i) => { li.hidden = !acik && i >= 5; });
   if (!acik) $("#duyurular").scrollIntoView({ block: "nearest" }); // liste kısalınca ekran boşta kalmasın
 });
-async function duyurulariYukle() {
+async function duyurulariYukle(zorla = false) { // liste alınamazsa false döner
   let eski = null;
   try { eski = JSON.parse(localStorage.getItem("duyurular")); } catch (e) { /* yeniden alınır */ }
   if (eski && Array.isArray(eski.liste)) duyurulariCiz(eski.liste);
-  if (eski && Date.now() - eski.zaman < 30 * 60 * 1000) return;
+  if (!zorla && eski && Date.now() - eski.zaman < 30 * 60 * 1000) return true;
   try {
     const r = await fetch(DUYURU_SITESI + "wp-json/wp/v2/posts?per_page=20&_fields=date,link,title,content");
     if (!r.ok) throw new Error("HTTP " + r.status);
     const liste = duyurulariAyikla(await r.json());
     duyurulariCiz(liste);
     localStorage.setItem("duyurular", JSON.stringify({ zaman: Date.now(), liste }));
-  } catch (e) { /* son bilinen liste kalır; hiç yoksa bölüm gizli */ }
+    return true;
+  } catch (e) { return false; /* son bilinen liste kalır; hiç yoksa bölüm gizli */ }
 }
+$("#duyuru-yenile").addEventListener("click", async () => {
+  const d = $("#duyuru-yenile"), yazi = $("#duyuru-durum");
+  d.disabled = true; yazi.textContent = "Bakılıyor…";
+  const oldu = await duyurulariYukle(true);
+  d.disabled = false; d.focus({ preventScroll: true });
+  const son = yazi.textContent = oldu ? "Güncel" : "Alınamadı";
+  setTimeout(() => { if (yazi.textContent === son) yazi.textContent = ""; }, 4000);
+});
 duyurulariYukle();
 
 // ---------- Ders dosyaları (GitHub Releases: her sürüm bir ders, ekleri dosyalar) ----------
