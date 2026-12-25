@@ -138,9 +138,9 @@
       <div class="hata" id="link-hata" role="alert" hidden></div>
     </form>
     <form class="kart link-karti" id="yazi-form" novalidate>
-      <h2 class="bolum">Alttaki yazılar</h2>
-      <p>Ana sayfanın en altında saatte bir sırayla değişir. Yazıların arasına bir boş satır bırak.</p>
-      <textarea id="yazi-alan" aria-label="Alttaki yazılar" spellcheck="false" disabled></textarea>
+      <h2 class="bolum">Balondaki yazılar</h2>
+      <p>Ana sayfada, üstteki mor balonda saatte bir sırayla değişir. Yazıların arasına bir boş satır bırak.</p>
+      <textarea id="yazi-alan" aria-label="Balondaki yazılar" spellcheck="false" disabled></textarea>
       <div class="link-alt">
         <span class="sayi" id="yazi-sayi"></span>
         <span class="bosluk"></span>
@@ -336,7 +336,7 @@ $("#baslik-form").addEventListener("submit", async (e) => {
   }
 });
 
-// ---------- Alttaki yazılar: tek kutu, yazılar boş satırla ayrılır ----------
+// ---------- Balondaki yazılar: tek kutu, yazılar boş satırla ayrılır ----------
 let yaziDegisti = false;
 const yaziBol = (metin) => metin.replace(/\r\n/g, "\n").split(/\n\s*\n/).map((y) => y.trim()).filter(Boolean);
 function yaziSay() { $("#yazi-sayi").textContent = yaziBol($("#yazi-alan").value).length + " yazı"; }

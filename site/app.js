@@ -3,7 +3,7 @@
 const API = ((window.APP_CONFIG && window.APP_CONFIG.API_URL) || "").replace(/\/+$/, "");
 const $ = (s) => document.querySelector(s);
 
-// ---------- Alttaki yazılar (panelden düzenlenir) ----------
+// ---------- Balondaki yazılar (panelden düzenlenir) ----------
 // Saatte bir sırayla değişir; saat herkeste aynı olduğu için herkes aynı anda aynısını görür.
 function yaziSec() {
   const s = document.querySelectorAll("#yazilar .siir");
@@ -510,6 +510,66 @@ async function oneriGonder(e) {
     oneriSayacGuncelle();
   }
 }
+
+// ---------- Fakülte duyuruları ----------
+// Son başlıklar doğrudan fakültenin sitesinden okunur; metin kopyalanmaz, tıklayan asıl sayfaya gider.
+const DUYURU_SITESI = "https://sbf.avrasya.edu.tr/";
+const duzMetin = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent;
+// "Önemli": hemşirelik geçenler (başlıkta ya da içerikte; HEM 1015 gibi ders kodu da olur) ve herkesi ilgilendiren
+// sınav programı, resmi tatil, telafi duyuruları. Sadece başka bölümün adı geçiyorsa etiketlenmez.
+const BASKA_BOLUM = /beslenmevediyet|fizyoterapi|ergoterapi|ebelik|cocukgelisim|sosyalhizmet|odyoloji|saglikyonetim/;
+function onemliMi(y) {
+  const baslik = adSade(duzMetin(y.title.rendered)), hepsi = baslik + adSade(duzMetin(y.content ? y.content.rendered : ""));
+  // Site 1. ve 2. sınıflar için: HEM kodu varsa 1000'li ya da 2000'li olmalı (3000 = 3. sınıf)
+  const kodlar = hepsi.match(/hem(sec)?\d{4}/g);
+  if (kodlar) return kodlar.some((k) => /[12]\d{3}$/.test(k)) || /sinavprogrami|resmitatil/.test(baslik);
+  if (hepsi.includes("hemsirelik")) return true;
+  if (/sinavprogrami|resmitatil|telafi/.test(baslik)) return !BASKA_BOLUM.test(baslik);
+  return /telafi/.test(hepsi) && !BASKA_BOLUM.test(hepsi);
+}
+function duyurulariAyikla(yazilar) {
+  return yazilar.map((y) => ({
+    // Başlıkta &#8211; gibi kodlar var; DOMParser çözer, içindeki hiçbir şeyi çalıştırmaz
+    ad: duzMetin(y.title.rendered).replace(/\s+/g, " ").trim().replace(/^SBF\s*[-–—]\s*/i, ""),
+    adres: y.link, tarih: y.date.slice(0, 10), onemli: onemliMi(y),
+  })).filter((d) => d.ad && d.adres.startsWith(DUYURU_SITESI));
+}
+function duyurulariCiz(liste) {
+  $("#duyurular").hidden = !liste.length;
+  const fazla = $("#duyuru-fazla"), acik = fazla.dataset.acik === "1"; // liste tazelenince açık kalsın
+  fazla.hidden = liste.length <= 5;
+  $("#duyuru-liste").replaceChildren(...liste.map((d, i) => {
+    const li = document.createElement("li"), a = document.createElement("a"), t = document.createElement("time");
+    a.href = d.adres; a.target = "_blank"; a.rel = "noopener noreferrer";
+    t.dateTime = d.tarih;
+    t.textContent = new Date(d.tarih + "T12:00").toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+    const ad = document.createElement("span"); ad.textContent = d.ad;
+    if (d.onemli) { const e = document.createElement("em"); e.textContent = "Önemli"; ad.append(" ", e); }
+    a.append(t, ad); li.append(a); li.hidden = !acik && i >= 5;
+    return li;
+  }));
+}
+$("#duyuru-fazla").addEventListener("click", (e) => {
+  const acik = e.target.dataset.acik !== "1";
+  e.target.dataset.acik = acik ? "1" : "";
+  e.target.textContent = acik ? "Daha az göster" : "Daha fazla göster";
+  document.querySelectorAll("#duyuru-liste li").forEach((li, i) => { li.hidden = !acik && i >= 5; });
+  if (!acik) $("#duyurular").scrollIntoView({ block: "nearest" }); // liste kısalınca ekran boşta kalmasın
+});
+async function duyurulariYukle() {
+  let eski = null;
+  try { eski = JSON.parse(localStorage.getItem("duyurular")); } catch (e) { /* yeniden alınır */ }
+  if (eski && Array.isArray(eski.liste)) duyurulariCiz(eski.liste);
+  if (eski && Date.now() - eski.zaman < 30 * 60 * 1000) return;
+  try {
+    const r = await fetch(DUYURU_SITESI + "wp-json/wp/v2/posts?per_page=20&_fields=date,link,title,content");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const liste = duyurulariAyikla(await r.json());
+    duyurulariCiz(liste);
+    localStorage.setItem("duyurular", JSON.stringify({ zaman: Date.now(), liste }));
+  } catch (e) { /* son bilinen liste kalır; hiç yoksa bölüm gizli */ }
+}
+duyurulariYukle();
 
 // ---------- Ders dosyaları (GitHub Releases: her sürüm bir ders, ekleri dosyalar) ----------
 // Liste doğrudan GitHub'dan gelir; sunucu uyusa da çalışır.

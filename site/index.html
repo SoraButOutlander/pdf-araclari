@@ -145,9 +145,18 @@
   .sonuc .butonlar { display: flex; gap: 8px; flex-wrap: wrap; }
   .hata { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--hata-acik); color: var(--hata); font-size: .92rem; }
   .not { color: var(--soluk); font-size: .8rem; line-height: 1.6; text-align: center; margin-top: 28px; }
-  /* Alttaki yazı: dar ekranda yazı ekrana göre küçülür */
+  /* Balondaki yazı: dar ekranda yazı ekrana göre küçülür */
   /* pre-line: panelden gelen satır sonları korunur, çok uzun satır gerekirse alta iner */
   .siir { white-space: pre-line; font-size: clamp(.75rem, 3.6vw, .8rem); overflow-wrap: anywhere; }
+  /* Yazılar üstteki balonun içinde; araç sayfalarında yer kaplamasın diye sadece ana sayfada */
+  .kapak #yazilar { grid-column: 1 / -1; margin-top: 12px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--vurgu) 25%, transparent); }
+  .kapak .not { margin: 0; }
+  /* Geniş ekranda başlığın yanında; telefonda yanına sığmadığı için altında kalır */
+  @media (min-width: 600px) {
+    .kapak { grid-template-columns: auto auto 1fr; }
+    .kapak #yazilar { grid-column: 3; grid-row: 1 / span 2; margin: 0; padding: 0 0 0 14px; border-top: 0; border-left: 1px solid color-mix(in srgb, var(--vurgu) 25%, transparent); }
+  }
+  main:has(#ana-sayfa[hidden]) #yazilar, .bakimda #yazilar, #yazilar:empty { display: none; }
   .secenekler-yan { grid-template-columns: 1fr 1fr; margin: 0 0 12px; }
   .secenekler-yan label { justify-content: center; }
   .gizli-alan { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
@@ -165,7 +174,6 @@
   #yedekler:has(#linkler:empty) { display: none; }
   #linkler .balon { justify-content: center; text-align: center; gap: 10px; }
   #linkler .balon svg { width: 24px; height: 24px; flex: none; }
-  .baglantilar + .not { margin-top: 16px; }
   /* "pjs" içeriğin altında kalan boş alanın tam ortasında dursun */
   body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
   main { flex: 0 0 auto; width: 100%; padding-bottom: 0; }
@@ -254,7 +262,7 @@
   .tema-btn:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
 
   @media (prefers-reduced-motion: reduce) {
-    .arac, .balon, .ana-btn, .ders-karti { transition: none !important; }
+    .arac, .balon, .ana-btn, .ders-karti, .arac-kutusu .ok { transition: none !important; }
     .durum-kedi, .durum::before { animation: none !important; }
     .ilerleme::after { animation-duration: 3s; }
   }
@@ -290,6 +298,12 @@
   .ders-karti .ok { color: var(--vurgu); flex: none; }
   @media (hover: hover) { .ders-karti:hover { background: var(--vurgu-acik); } }
   .ders-karti:active { transform: scale(.98); }
+  /* Altı araç bu kartın içinde; basınca altında açılır */
+  .arac-kutusu summary { list-style: none; cursor: pointer; }
+  .arac-kutusu summary::-webkit-details-marker { display: none; }
+  .arac-kutusu .araclar { margin-bottom: 12px; }
+  .arac-kutusu .ok { transition: transform .15s ease-out; }
+  .arac-kutusu[open] .ok { transform: rotate(90deg); }
   .ders-karti:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
   .sinif-sec { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 16px; }
   .sinif-sec a { display: grid; place-items: center; min-height: 48px; border: 1px solid var(--cizgi); border-radius: 12px; color: var(--soluk); font-weight: 600; text-decoration: none; }
@@ -300,6 +314,19 @@
   #ders-ara:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
   #ara-durum { margin: 0 0 12px; }
   #ara-durum:empty { margin: 0; }
+  .duyurular { padding: 16px; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; }
+  .duyurular[hidden] { display: none; }
+  .duyurular h2 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 600; }
+  .duyurular ul { list-style: none; margin: 0; padding: 0; }
+  .duyurular li + li { border-top: 1px solid var(--cizgi); }
+  .duyurular a { color: var(--yazi); text-decoration: none; }
+  .duyurular li a { display: flex; gap: 12px; align-items: baseline; padding: 12px 0; font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .duyurular time { flex: 0 0 56px; color: var(--soluk); font-size: .8rem; }
+  .duyurular em { padding: 2px 8px; border-radius: 8px; background: var(--vurgu-acik); color: var(--vurgu); font-size: .75rem; font-style: normal; font-weight: 600; white-space: nowrap; }
+  .duyurular .tumu { display: inline-flex; align-items: center; min-height: 44px; margin-right: 16px; padding: 0; border: 0; background: none; color: var(--vurgu); font: inherit; font-size: .85rem; cursor: pointer; }
+  .duyurular [hidden] { display: none; }
+  .duyurular a:focus-visible, .duyurular button:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; border-radius: 8px; }
+  @media (hover: hover) { .duyurular a:hover { color: var(--vurgu); } }
   .ders { border: 1px solid var(--cizgi); border-radius: 12px; margin-bottom: 8px; padding: 0 12px; }
   .ders summary { min-height: 48px; padding: 12px 0; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
   .ders summary span { margin-left: 8px; color: var(--soluk); font-size: .8rem; font-weight: 400; white-space: nowrap; }
@@ -330,6 +357,11 @@
     <span class="durum-kedi"><img id="durum-kedi" src="img/kedi-kontrol.webp" alt="" width="52" height="52"></span>
     <h1 id="site-baslik">HEM PDF Araçları</h1>
     <span class="durum" id="durum" data-d="bilinmiyor" role="status"><span id="durum-yazi">Sunucu kontrol ediliyor</span></span>
+    <!-- Bu yazılar admin panelinden düzenlenir; buradakiler sunucu cevap verene kadar görünen yedektir. -->
+    <div id="yazilar">
+    <p class="not siir">Sanma şâhım / herkesi sen / sâdıkâne / yâr olur<br>Herkesi sen / dost mu sandın / belki ol / ağyâr olur<br>Sâdıkâne / belki ol / bu âlemde / dildâr olur<br>Yâr olur / ağyâr olur / dildâr olur / serdâr olur</p>
+    <p class="not siir" hidden>Aman, kendini asmış yüz kiloluk bir zenci,<br>Üstelik gece inmiş, ses gelmiyor kümesten;<br>Ben olsam utanırım, bu ne biçim öğrenci?<br>Hem dersini bilmiyor, hem de şişman herkesten.</p>
+    </div>
   </header>
 
   <p class="bakim-seridi" id="bakim-seridi" hidden>Bakım modu açık. Siteyi şu an sadece sen görüyorsun. <a href="yonetim.html">Panele git</a></p>
@@ -350,6 +382,12 @@
         <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
       </a>
     </div>
+    <details class="arac-kutusu">
+      <summary class="ders-karti">
+        <i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></i>
+        <span><b>DOSYA ARAÇLARI</b></span>
+        <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </summary>
     <div class="araclar">
       <!-- Simgeler: lucide çizgi simgeleri -->
       <button class="arac" data-arac="office"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg></i><b>Office → PDF</b><span>Word, PowerPoint, Excel</span></button>
@@ -359,6 +397,14 @@
       <button class="arac" data-arac="resim-pdf"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg></i><b>Resim → PDF</b><span>Fotoğrafları PDF yap</span></button>
       <button class="arac" data-arac="pdf-resim"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.3-1.3a2.41 2.41 0 0 0-3.4 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/></svg></i><b>PDF → Resim</b><span>Sayfaları JPG olarak al</span></button>
     </div>
+    </details>
+    <!-- Liste fakültenin sitesinden gelir (app.js); alınamazsa bölüm hiç görünmez. -->
+    <section class="duyurular" id="duyurular" aria-labelledby="duyuru-baslik" hidden>
+      <h2 id="duyuru-baslik">SBF Duyuruları</h2>
+      <ul id="duyuru-liste"></ul>
+      <button class="tumu" id="duyuru-fazla" type="button">Daha fazla göster</button>
+      <a class="tumu" href="https://sbf.avrasya.edu.tr/" target="_blank" rel="noopener noreferrer">Fakülte sitesinde gör</a>
+    </section>
   </section>
 
   <section id="arac-sayfasi" class="panel" hidden>
@@ -436,11 +482,6 @@
     <!-- Geri bildirim balonu. Gizlemek için alttaki div'e "hidden" ekleyin. -->
     <div class="baglantilar ikinci-satir">
       <a class="balon kucuk" href="#oneri" id="oneri-ac">Geri bildirim</a>
-    </div>
-    <!-- Bu yazılar admin panelinden düzenlenir; buradakiler sunucu cevap verene kadar görünen yedektir. -->
-    <div id="yazilar">
-    <p class="not siir">Sanma şâhım / herkesi sen / sâdıkâne / yâr olur<br>Herkesi sen / dost mu sandın / belki ol / ağyâr olur<br>Sâdıkâne / belki ol / bu âlemde / dildâr olur<br>Yâr olur / ağyâr olur / dildâr olur / serdâr olur</p>
-    <p class="not siir" hidden>Aman, kendini asmış yüz kiloluk bir zenci,<br>Üstelik gece inmiş, ses gelmiyor kümesten;<br>Ben olsam utanırım, bu ne biçim öğrenci?<br>Hem dersini bilmiyor, hem de şişman herkesten.</p>
     </div>
   </footer>
 </main>
